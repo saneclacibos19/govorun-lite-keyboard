@@ -5,22 +5,23 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Ranked next words whose observed counts and smoothed probabilities support the context. */
-internal class RussianDialoguePredictions(bytes: ByteArray, private val dictionary: TypedLexicon) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+internal class RussianDialoguePredictions(bytes: ByteBuffer, private val dictionary: TypedLexicon) {
+    private val data = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+    private val size = data.limit()
     private val rows: Int
     private val wordsStart: Int
     private val startOfSentence = dictionary.size + 1
 
     init {
-        require(bytes.size in HEADER..12 * 1024 * 1024) { "Russian dialogue model size" }
+        require(size in HEADER..12 * 1024 * 1024) { "Russian dialogue model size" }
         val version = data.getInt(0)
-        require((version == RDP1 || version == RDP2) && bytes.copyOfRange(4, 36).contentEquals(dictionary.sha256())) {
+        require((version == RDP1 || version == RDP2) && data.copyRange(4, 32).contentEquals(dictionary.sha256())) {
             "Russian dialogue model vocabulary"
         }
         rows = data.getInt(36)
         val words = data.getInt(40)
         require(rows > 0 && words > 0 &&
-            HEADER + (rows + 1L) * STRIDE + words * 3L == bytes.size.toLong()) { "Russian dialogue model layout" }
+            HEADER + (rows + 1L) * STRIDE + words * 3L == size.toLong()) { "Russian dialogue model layout" }
         wordsStart = HEADER + (rows + 1) * STRIDE
         require(offset(0) == 0 && offset(rows) == words) { "Russian dialogue model offsets" }
         var previous = 0L

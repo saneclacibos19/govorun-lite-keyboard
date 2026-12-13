@@ -9,22 +9,25 @@ import java.io.InputStream
 /** The correction ranker and its optional feature tables all bind to the same typed vocabulary. */
 @JvmOverloads
 internal fun loadRussianCorrectionModel(dictionary: TypedLexicon, context: RussianWordContext,
-    conversation: RussianWordContext?, literalForms: RussianLiteralForms? = null,
-    open: (String) -> InputStream): RussianCorrectionRanker {
-    fun <T> optional(name: String, load: (InputStream) -> T?): T? = try { open(name).use(load) }
+    conversation: RussianWordContext?, binary: (String) -> ByteBuffer, open: (String) -> InputStream,
+    literalForms: RussianLiteralForms? = null): RussianCorrectionRanker {
+    fun <T> optional(name: String, load: (ByteBuffer) -> T?): T? = try { load(binary(name)) }
         catch (_: IOException) { null }
         catch (_: IllegalArgumentException) { null }
-    return RussianCorrectionRanker(dictionary, context, open("correction.rur").use { it.readBytes() }, conversation,
-        optional("context-correction.scr") { it.readBytes() },
-        optional("standalone-correction.cws") { dictionary.standaloneCorrection(it.readBytes()) },
-        optional("missing-space.tsv", MissingSpaceLexicon::load),
-        optional("standalone-consensus.bin", StandaloneConsensusRescue::load),
-        optional("boundary-abstention.bin", BoundaryAbstention::load),
-        optional("short-context-fallback.bin") { ShortContextFallback.load(it, dictionary) },
-        optional("contextual-repeat.bin") { ContextualRepeatCorrection.load(it, dictionary) },
-        optional("literal-preservation.bin") { LiteralPreservation.load(it, dictionary) },
-        literalForms ?: optional("literal-forms.bin") { RussianLiteralForms(it.readBytes(), dictionary) },
-        optional("place-spellings.tsv", RussianPlaceSpellings::load))
+    fun <T> optionalText(name: String, load: (InputStream) -> T?): T? = try { open(name).use(load) }
+        catch (_: IOException) { null }
+        catch (_: IllegalArgumentException) { null }
+    return RussianCorrectionRanker(dictionary, context, binary("correction.rur"), conversation,
+        optionalText("context-correction.scr") { it.readBytes() },
+        optional("standalone-correction.cws", dictionary::standaloneCorrection),
+        optionalText("missing-space.tsv", MissingSpaceLexicon::load),
+        optionalText("standalone-consensus.bin", StandaloneConsensusRescue::load),
+        optionalText("boundary-abstention.bin", BoundaryAbstention::load),
+        optionalText("short-context-fallback.bin") { ShortContextFallback.load(it, dictionary) },
+        optionalText("contextual-repeat.bin") { ContextualRepeatCorrection.load(it, dictionary) },
+        optionalText("literal-preservation.bin") { LiteralPreservation.load(it, dictionary) },
+        literalForms ?: optional("literal-forms.bin") { RussianLiteralForms(it, dictionary) },
+        optionalText("place-spellings.tsv", RussianPlaceSpellings::load))
 }
 
 /** Immutable word evidence and observed editing rules in the frozen ranker asset. */

@@ -5,9 +5,10 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Case and agreement metadata attached to the IDs of the bundled typing lexicon. */
-internal class RussianCaseCompletions(bytes: ByteArray, private val dictionary: TypedLexicon,
+internal class RussianCaseCompletions(bytes: ByteBuffer, private val dictionary: TypedLexicon,
     private val corpus: RussianWordContext? = null) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    private val data = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+    private val size = data.limit()
     private val rowsAt: Int
     private val hintsAt: Int
     private val hints: Int
@@ -17,14 +18,14 @@ internal class RussianCaseCompletions(bytes: ByteArray, private val dictionary: 
     private val alternates: Int
 
     init {
-        require(bytes.size >= HEADER && data.getInt(0) == 0x34464352 && data.getInt(4) == dictionary.size)
+        require(size >= HEADER && data.getInt(0) == 0x34464352 && data.getInt(4) == dictionary.size)
         val patterns = data.getInt(8)
         hints = data.getInt(12)
         alternates = data.getInt(16)
         formCount = data.getInt(20)
         require(patterns in 1..4096 && hints >= 0 && alternates >= 0 &&
-            bytes.size.toLong() == HEADER + PATTERN_BYTES.toLong() * patterns + 4L * dictionary.size + 8L * hints + 8L * alternates + 8L * formCount)
-        require(bytes.copyOfRange(24, HEADER).contentEquals(dictionary.sha256()))
+            size.toLong() == HEADER + PATTERN_BYTES.toLong() * patterns + 4L * dictionary.size + 8L * hints + 8L * alternates + 8L * formCount)
+        require(data.copyRange(24, HEADER - 24).contentEquals(dictionary.sha256()))
         rowsAt = HEADER + PATTERN_BYTES * patterns
         hintsAt = rowsAt + 4 * dictionary.size
         alternatesAt = hintsAt + 8 * hints

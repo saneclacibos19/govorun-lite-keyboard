@@ -7,8 +7,9 @@ import kotlin.math.ln
 import kotlin.math.ln1p
 import kotlin.math.tanh
 
-internal class CenteredNumericModel(bytes: ByteArray, dictionaryHash: ByteArray) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+internal class CenteredNumericModel(bytes: ByteBuffer, dictionaryHash: ByteArray) {
+    private val data = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+    private val size = data.limit()
     val lead: Float
     val gap: Float
     val knownPenalty: Float
@@ -37,7 +38,7 @@ internal class CenteredNumericModel(bytes: ByteArray, dictionaryHash: ByteArray)
     }
 
     init {
-        require(bytes.size in 56..13_000_000)
+        require(size in 56..13_000_000)
         require(data.int == 0x35535743) // CWS5
         require(ByteArray(32).also(data::get).contentEquals(dictionaryHash))
         val featureCount = data.int

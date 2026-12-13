@@ -53,7 +53,7 @@ internal class TypedLexicon(private val table: RupTable, private val alphabet: C
     /** Restore case only; never silently replace е/ё or a different spelling. */
     fun displayCase(word: String): String? = id(word)?.let(::word)?.takeIf(predictions::allows)?.let(predictions::display)
 
-    fun standaloneCorrection(bytes: ByteArray): CenteredRuntime? = try {
+    fun standaloneCorrection(bytes: java.nio.ByteBuffer): CenteredRuntime? = try {
         CenteredRuntime(this, CenteredNumericModel(bytes, sha256()), CenteredNeighborSearch(table))
     } catch (_: IllegalArgumentException) {
         null

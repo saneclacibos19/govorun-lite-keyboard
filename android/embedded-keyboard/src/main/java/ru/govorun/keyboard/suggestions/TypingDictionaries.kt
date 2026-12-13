@@ -64,7 +64,7 @@ internal class TypingDictionaries(private val context: Context, private val work
         prepareFilter()
         val initial = if (language == "ru") {
             try {
-                context.assets.open("keyboard/russian-initial-omissions.bin").use { InitialOmissions(it.readBytes()) }
+                InitialOmissions(context.assets.bundled("russian-initial-omissions.bin"))
             } catch (error: IOException) {
                 Log.w("GovorunDictionary", "Initial correction data unavailable", error)
                 null
@@ -94,7 +94,9 @@ internal class TypingDictionaries(private val context: Context, private val work
     private fun loadRanker(lexicon: TypedLexicon): RussianCorrectionRanker? = try {
         TypingCompletionData.context(context.assets)?.let { wordContext ->
             loadRussianCorrectionModel(lexicon, wordContext, TypingCompletionData.conversation(context.assets),
-                TypingCompletionData.literalForms(context.assets)) { context.assets.open("keyboard/russian-$it") }
+                { name -> context.assets.bundled("russian-$name") },
+                { name -> context.assets.open("keyboard/russian-$name") },
+                TypingCompletionData.literalForms(context.assets))
         }
     } catch (error: IOException) {
         Log.w("GovorunDictionary", "Russian correction model unavailable", error)

@@ -9,7 +9,7 @@ import kotlin.math.tanh
 internal class RussianCorrectionRanker(
     internal val dictionary: TypedLexicon,
     internal val context: RussianWordContext,
-    bytes: ByteArray,
+    bytes: ByteBuffer,
     internal val conversation: RussianWordContext? = null,
     contextCorrectionBytes: ByteArray? = null,
     private val standalone: CenteredRuntime? = null,
@@ -22,7 +22,8 @@ internal class RussianCorrectionRanker(
     private val literalForms: RussianLiteralForms? = null,
     private val placeSpellings: RussianPlaceSpellings? = null,
 ) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    private val data = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+    private val size = data.limit()
     internal val threshold: Float
     internal val tables: RussianCorrectionTables
     internal val prices: FloatArray
@@ -39,7 +40,7 @@ internal class RussianCorrectionRanker(
     private val unknownWords = RussianUnknownWordCorrection(dictionary, context, conversation, standalone, placeSpellings)
 
     init {
-        require(bytes.size in HEADER..8_388_608 && data.int == 0x31525552 && data.int == 1)
+        require(size in HEADER..8_388_608 && data.int == 0x31525552 && data.int == 1)
         val checksum = ByteArray(32).also { data.get(it) }
         require(checksum.contentEquals(dictionary.sha256())) { "Correction model vocabulary" }
         require(data.int == dictionary.size)
@@ -50,7 +51,7 @@ internal class RussianCorrectionRanker(
         val outsideStart = HEADER + dictionary.size
         val rulesAt = outsideStart + 8L * outsideCount
         val weightsAt = rulesAt + 12L * ruleCount
-        require(weightsAt + 4L * FLOATS == bytes.size.toLong()) { "Correction model size" }
+        require(weightsAt + 4L * FLOATS == size.toLong()) { "Correction model size" }
         val ruleStart = rulesAt.toInt()
         tables = RussianCorrectionTables(data, HEADER, outsideStart, outsideCount, ruleStart, ruleCount)
         data.position(weightsAt.toInt())

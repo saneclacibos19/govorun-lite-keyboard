@@ -5,22 +5,23 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** OpenCorpora forms. Short literal spellings have an exact bit index, including rare in-vocabulary forms. */
-internal class RussianLiteralForms(private val bytes: ByteArray, dictionary: TypedLexicon) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+internal class RussianLiteralForms(bytes: ByteBuffer, dictionary: TypedLexicon) {
+    private val data = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+    private val size = data.limit()
     private val extended: Boolean
     private val hasFragments: Boolean
     private val markedCount: Int
 
     init {
-        require(bytes.size >= HEADER) { "Russian literal forms header" }
+        require(size >= HEADER) { "Russian literal forms header" }
         val version = data.int
         hasFragments = version == 0x35464c52
         extended = hasFragments || version == 0x34464c52
         markedCount = if (version == 0x33464c52 || extended) {
-            require(bytes.size >= MARKED_START) { "Russian marked forms header" }
+            require(size >= MARKED_START) { "Russian marked forms header" }
             data.getInt(MARKED_START - 4).also { require(it in 0..(32 * 32 + SHORT_BYTES * 8)) }
         } else 0
-        val size = when (version) {
+        val expected = when (version) {
             0x31464c52 -> HEADER + BYTE_COUNT
             0x32464c52 -> HEADER + BYTE_COUNT + SHORT_BYTES
             0x33464c52 -> MARKED_START + 4 * markedCount
@@ -28,7 +29,7 @@ internal class RussianLiteralForms(private val bytes: ByteArray, dictionary: Typ
             0x35464c52 -> MARKED_START + 4 * markedCount + TWO_BYTES + FRAGMENT_BYTES
             else -> throw IllegalArgumentException("Russian literal forms version")
         }
-        require(bytes.size == size && data.int == BYTE_COUNT && data.int == PROBES) {
+        require(size == expected && data.int == BYTE_COUNT && data.int == PROBES) {
             "Russian literal forms version"
         }
         val binding = ByteArray(32).also { data.get(it) }
@@ -39,11 +40,11 @@ internal class RussianLiteralForms(private val bytes: ByteArray, dictionary: Typ
         // The earlier asset has no complete short-form evidence, so abstain on this path.
         if (raw.length == 2 && extended) {
             val index = shortIndex(raw) ?: return true
-            return bytes[MARKED_START + 4 * markedCount + (index ushr 3)].toInt() and (1 shl (index and 7)) != 0
+            return data.get(MARKED_START + 4 * markedCount + (index ushr 3)).toInt() and (1 shl (index and 7)) != 0
         }
-        if (bytes.size == HEADER + BYTE_COUNT || raw.length !in 3..4) return true
+        if (size == HEADER + BYTE_COUNT || raw.length !in 3..4) return true
         val bit = (shortIndex(raw) ?: return true) - 32 * 32
-        return bytes[HEADER + BYTE_COUNT + (bit ushr 3)].toInt() and (1 shl (bit and 7)) != 0
+        return data.get(HEADER + BYTE_COUNT + (bit ushr 3)).toInt() and (1 shl (bit and 7)) != 0
     }
 
     /** Every recorded analysis is a proper noun or an abbreviation. Mixed common spellings stay protected. */
@@ -93,7 +94,7 @@ internal class RussianLiteralForms(private val bytes: ByteArray, dictionary: Typ
         var bit = hash.toInt() and MASK
         val step = (hash ushr 32).toInt() or 1
         repeat(PROBES) {
-            val value = bytes[HEADER + (bit ushr 3)].toInt()
+            val value = data.get(HEADER + (bit ushr 3)).toInt()
             if (value and (1 shl (bit and 7)) == 0) return false
             bit = (bit + step) and MASK
         }
@@ -102,7 +103,7 @@ internal class RussianLiteralForms(private val bytes: ByteArray, dictionary: Typ
             var fragment = 0
             for ((i, ch) in raw.withIndex()) {
                 fragment = ((fragment shl 5) or (ch - 'а')) and ((1 shl 20) - 1)
-                if (i >= 3 && bytes[bytes.size - FRAGMENT_BYTES + (fragment ushr 3)].toInt() and
+                if (i >= 3 && data.get(size - FRAGMENT_BYTES + (fragment ushr 3)).toInt() and
                     (1 shl (fragment and 7)) == 0) return false
             }
         }

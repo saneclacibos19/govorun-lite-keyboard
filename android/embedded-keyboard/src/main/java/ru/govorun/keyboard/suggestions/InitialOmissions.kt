@@ -5,15 +5,16 @@ import java.nio.ByteBuffer
 import ru.govorun.keyboard.BackspaceEditing
 
 /** Sorted references to canonical dictionary spellings with one interior letter omitted. */
-internal class InitialOmissions(private val bytes: ByteArray) {
-    private val data = ByteBuffer.wrap(bytes)
+internal class InitialOmissions(bytes: ByteBuffer) {
+    private val data = bytes.duplicate()
+    private val size = data.limit()
     private val count: Int
     private val words: Int
 
     init {
-        require(bytes.size >= 8 && data.int == 0x4f4d4931) { "Initial omissions header" }
+        require(size >= 8 && data.int == 0x4f4d4931) { "Initial omissions header" }
         count = data.int
-        require(count in 0..(bytes.size - 8) / 4) { "Initial omissions size" }
+        require(count in 0..(size - 8) / 4) { "Initial omissions size" }
         words = 8 + 4 * count
     }
 
@@ -27,12 +28,12 @@ internal class InitialOmissions(private val bytes: ByteArray) {
             val reference = data.getInt(8 + 4 * mid)
             val start = words + (reference ushr 4)
             val skip = reference and 15
-            if (start !in words until bytes.size) return null
-            val length = bytes[start].toInt()
-            if (length !in 5..10 || skip !in 1 until length - 1 || length >= bytes.size - start) return null
+            if (start !in words until size) return null
+            val length = data.get(start).toInt()
+            if (length !in 5..10 || skip !in 1 until length - 1 || length >= size - start) return null
             var order = 0
             for (i in 0 until minOf(length - 1, word.length)) {
-                val letter = bytes[start + 1 + i + (if (i >= skip) 1 else 0)]
+                val letter = data.get(start + 1 + i + (if (i >= skip) 1 else 0))
                 order = ('а' + letter.toInt()) - word[i].lowercaseChar()
                 if (order != 0) break
             }
@@ -42,7 +43,7 @@ internal class InitialOmissions(private val bytes: ByteArray) {
                 order > 0 -> high = mid
                 else -> {
                     if (!word.indices.all { i -> input.taps[i].any { it.letter.lowercaseChar() == word[i].lowercaseChar() && it.distanceSquared <= .25f } }) return null
-                    return String(CharArray(length) { 'а' + bytes[start + 1 + it].toInt() })
+                    return String(CharArray(length) { 'а' + data.get(start + 1 + it).toInt() })
                 }
             }
         }

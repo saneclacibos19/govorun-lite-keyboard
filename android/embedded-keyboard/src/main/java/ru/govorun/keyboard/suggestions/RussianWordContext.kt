@@ -5,23 +5,24 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Small corpus backoff model. Only candidate scores use context; it never rewrites editor text. */
-internal class RussianWordContext(bytes: ByteArray, private val dictionary: TypedLexicon, collectIncoming: Boolean = true) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+internal class RussianWordContext(bytes: ByteBuffer, private val dictionary: TypedLexicon, collectIncoming: Boolean = true) {
+    private val data = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+    private val size = data.limit()
     private val bigrams: Int
     private val trigrams: Int
     private val tripleStart: Int
     private val preceding = if (collectIncoming) IntArray(dictionary.size) else null
 
     init {
-        require(bytes.size in 52..8_388_608) { "Russian context size" }
+        require(size in 52..8_388_608) { "Russian context size" }
         require(data.getInt(0) == 0x31435552 && data.getInt(4) == 1 && data.getInt(8) == dictionary.size) {
             "Russian context version"
         }
-        require(bytes.copyOfRange(12, 44).contentEquals(dictionary.sha256())) { "Russian context vocabulary" }
+        require(data.copyRange(12, 32).contentEquals(dictionary.sha256())) { "Russian context vocabulary" }
         bigrams = data.getInt(44)
         trigrams = data.getInt(48)
         require(bigrams in 0..500_000 && trigrams in 0..500_000 &&
-            52L + 12L * bigrams + 16L * trigrams == bytes.size.toLong()) { "Russian context layout" }
+            52L + 12L * bigrams + 16L * trigrams == size.toLong()) { "Russian context layout" }
         tripleStart = 52 + 12 * bigrams
         for (row in 0 until bigrams) {
             val offset = 52 + row * 12

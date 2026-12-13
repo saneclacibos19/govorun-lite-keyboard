@@ -4,6 +4,7 @@ package ru.govorun.keyboard.suggestions
 import android.content.res.AssetManager
 import android.util.Log
 import java.io.IOException
+import java.nio.ByteBuffer
 
 /** Shared immutable binary buffers per IME process; loaded only by background dictionary work. */
 internal object TypingCompletionData {
@@ -86,8 +87,8 @@ internal object TypingCompletionData {
             .also { russianHyphens = it }
     }
 
-    private fun <T> read(assets: AssetManager, name: String, decode: (ByteArray) -> T): T? = try {
-        assets.open("keyboard/$name").use { decode(it.readBytes()) }
+    private fun <T> read(assets: AssetManager, name: String, decode: (ByteBuffer) -> T): T? = try {
+        decode(assets.bundled(name))
     } catch (error: IOException) {
         Log.w("GovorunDictionary", "Unavailable bundled asset $name", error)
         null

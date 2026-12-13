@@ -72,8 +72,8 @@ android {
         applicationId = "com.govorun.lite"
         minSdk = 31
         targetSdk = 35
-        versionCode = 473
-        versionName = "2.2.31"
+        versionCode = 474
+        versionName = "2.2.32"
         buildConfigField("String", "BUILD_ID", "\"$buildId\"")
         buildConfigField("String", "ACCOUNT_API_URL", "\"$accountApiUrl\"")
         buildConfigField("String", "NOTIFICATIONS_API_URL", "\"$notificationsApiUrl\"")
@@ -132,7 +132,10 @@ android {
     // Both pinned AARs ship the identical ARM64 ONNX Runtime (verified by the downloader).
     packaging.jniLibs.pickFirsts += "lib/arm64-v8a/libonnxruntime.so"
     androidResources {
-        noCompress += listOf("onnx", "rup")
+        // Uncompressed keyboard model assets are mapped straight from the APK instead of being
+        // copied into the IME heap: the bytes stay file-backed pages the kernel can reclaim.
+        noCompress += listOf("onnx", "rup", "ruc", "rur", "cws",
+            "russian-dialogue-predictions.bin", "russian-literal-forms.bin", "russian-case-forms.bin")
     }
 
     compileOptions {
