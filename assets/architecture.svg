@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="576" viewBox="0 0 1280 576" role="img" aria-labelledby="title description">
+  <title id="title">Как голос становится текстом в Говоруне</title>
+  <desc id="description">Говорун записывает голос, распознаёт речь моделью GigaAM на устройстве и вставляет текст в поле ввода. По желанию текст и инструкция передаются сервису Говоруна или своему серверу для улучшения. Аудио остаётся на устройстве.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#181522"/>
+      <stop offset="1" stop-color="#121019"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1L8 5L1 9" fill="none" stroke="#c4b2f3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="optional-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1L8 5L1 9" fill="none" stroke="#ac96e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1280" height="576" rx="24" fill="url(#background)"/>
+
+  <g transform="translate(57 57) scale(2.1)" fill="none" stroke="#d7c6fa" stroke-linecap="round" stroke-linejoin="round">
+    <path id="bird-body" stroke-width="1.4" d="M21.5,10.5 L17.5,9 C14.5,5.5 9,5.5 6,9.5 L3,8.5 L4,12.5 C5.5,15.5 9,17.5 13,17.5 C16,17.5 18,15.5 18,13 L21.5,11.5 Z"/>
+    <path id="bird-wing" stroke-width="1.1" d="M7.5,11.5 C9.5,13.5 12,14.5 15,14"/>
+    <circle id="bird-eye" cx="15.2" cy="9" r="0.7" fill="#d7c6fa" stroke="none"/>
+  </g>
+  <g font-family="Geist, Inter, Arial, sans-serif">
+    <text x="128" y="91" fill="#f3eefb" font-size="41" font-weight="650">Как голос становится текстом</text>
+
+    <g fill="#221d2e" stroke="#40374f">
+      <rect x="64" y="149" width="336" height="152" rx="18"/>
+      <rect x="472" y="149" width="336" height="152" rx="18"/>
+      <rect x="880" y="149" width="336" height="152" rx="18"/>
+    </g>
+    <g fill="#cdbbf4" font-size="17" font-weight="600" letter-spacing="2">
+      <text x="90" y="186">ЗАПИСЬ</text>
+      <text x="498" y="186">РАСПОЗНАВАНИЕ</text>
+      <text x="906" y="186">ВСТАВКА</text>
+    </g>
+    <g fill="#f3eefb" font-size="30" font-weight="630">
+      <text x="90" y="234">Вы говорите</text>
+      <text x="498" y="234">GigaAM</text>
+      <text x="906" y="234">Текст в поле ввода</text>
+    </g>
+    <g fill="#c9bfd8" font-size="21">
+      <text x="90" y="268">Птичка или горячая клавиша</text>
+      <text x="498" y="268">Речь распознаётся локально</text>
+      <text x="906" y="268">Готов к правке и отправке</text>
+    </g>
+    <g fill="none" stroke="#c4b2f3" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)">
+      <path d="M416 224H456"/>
+      <path d="M824 224H864"/>
+    </g>
+
+    <g fill="none" stroke="#ac96e0" stroke-width="2.5" stroke-dasharray="5 7" stroke-linecap="round" marker-end="url(#optional-arrow)">
+      <path d="M640 314V405"/>
+      <path d="M1048 405V314"/>
+    </g>
+    <g fill="#cdbbf4" font-size="18">
+      <text x="656" y="368">Текст и инструкция</text>
+      <text x="1064" y="368">Улучшенный текст</text>
+    </g>
+
+    <rect x="472" y="419" width="744" height="103" rx="18" fill="#302641" stroke="#58456e"/>
+    <text x="498" y="460" fill="#f3eefb" font-size="28" font-weight="630">Улучшение текста</text>
+    <text x="498" y="494" fill="#d8cde4" font-size="21">Сервис Говоруна или свой сервер</text>
+    <rect x="1045" y="443" width="145" height="34" rx="17" fill="#48375d"/>
+    <text x="1117.5" y="466" fill="#eee3ff" font-size="17" text-anchor="middle">По желанию</text>
+
+    <path d="M65 433V491" fill="none" stroke="#c4aef3" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#e9dff8" font-size="25" font-weight="580">
+      <text x="86" y="455">Аудио остаётся</text>
+      <text x="86" y="487">на вашем устройстве</text>
+    </g>
+  </g>
+</svg>

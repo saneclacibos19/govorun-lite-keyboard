@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "Preference": {
+      "enum": [
+        "preserve",
+        "copy"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "clipboard": {
+      "$ref": "#/definitions/Preference"
+    },
+    "rememberLast": {
+      "description": "On unless the person turned it off (until 2.1.11x: off unless turned on; a stored choice either way is kept): the last dictation stays in memory for the tray copy.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "clipboard",
+    "rememberLast"
+  ],
+  "title": "ClipboardSnapshot",
+  "type": "object"
+}
