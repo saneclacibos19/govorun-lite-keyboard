@@ -64,11 +64,19 @@ import ru.govorun.keyboard.ui.*
 private val utilityKeyModes = listOf(LanguageKeyMode.DEFAULT, LanguageKeyMode.EMOJI, LanguageKeyMode.SYMBOL, LanguageKeyMode.OFF)
 private val utilityKeyLabels = listOf("Язык", "Эмодзи", "Свой символ", "Скрыть")
 
-private fun languageKeySummary(mode: LanguageKeyMode, symbol: String?): String = when (mode) {
-    LanguageKeyMode.DEFAULT -> "Язык"
-    LanguageKeyMode.EMOJI -> "Эмодзи · язык по удержанию пробела"
-    LanguageKeyMode.SYMBOL -> "Символ «${symbol ?: "@"}» · эмодзи и язык по удержанию"
-    LanguageKeyMode.OFF -> "Скрыта · удержание запятой: эмодзи и язык"
+private fun languageKeySummary(mode: LanguageKeyMode, symbol: String?, holdEmoji: Boolean, holdLanguage: Boolean): String {
+    val hold = when {
+        holdEmoji && holdLanguage -> "эмодзи и язык"
+        holdEmoji -> "эмодзи"
+        holdLanguage -> "язык"
+        else -> "ничего"
+    }
+    return when (mode) {
+        LanguageKeyMode.DEFAULT -> "Язык"
+        LanguageKeyMode.EMOJI -> "Эмодзи · язык по удержанию пробела"
+        LanguageKeyMode.SYMBOL -> "Символ «${symbol ?: "@"}» · удержание запятой: $hold"
+        LanguageKeyMode.OFF -> "Скрыта · удержание запятой: $hold"
+    }
 }
 
 class SetupActivity : ComponentActivity() {
@@ -96,7 +104,7 @@ class SetupActivity : ComponentActivity() {
         val languageKeyMode: LanguageKeyMode, val languageSymbol: String?, val adaptiveKeyboard: Boolean,
         val hardwareKeyboardMode: HardwareKeyboardMode, val compactInLandscape: Boolean,
         val clipboardHistory: Boolean, val autoCollapseFloating: Boolean, val symbolHoldMs: Int, val systemUserDictionary: Boolean,
-        val secureBuffer: Boolean)
+        val secureBuffer: Boolean, val holdEmoji: Boolean, val holdLanguage: Boolean)
 
     private lateinit var options: MutableState<Options>
     private val provider get() = applicationContext as EmbeddedVoiceProvider
@@ -170,7 +178,8 @@ class SetupActivity : ComponentActivity() {
         prefs.getBoolean(CLIPBOARD_HISTORY, false),
         prefs.getBoolean(FLOATING_AUTO_COLLAPSE, true), KeyboardPreferences.symbolHoldMs(prefs),
         KeyboardPreferences.systemUserDictionaryEnabled(prefs),
-        Appearance.secureBuffer(this))
+        Appearance.secureBuffer(this),
+        KeyboardPreferences.holdEmoji(prefs), KeyboardPreferences.holdLanguage(prefs))
     private fun save(change: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(change).apply()
         options.value = readOptions()
@@ -364,7 +373,8 @@ class SetupActivity : ComponentActivity() {
         }
         if (section == Section.KEYS) {
             group("Раскладка") {
-                row("Клавиша «Язык» или «Эмодзи»", languageKeySummary(values.languageKeyMode, values.languageSymbol)) {
+                row("Клавиша «Язык» или «Эмодзи»",
+                    languageKeySummary(values.languageKeyMode, values.languageSymbol, values.holdEmoji, values.holdLanguage)) {
                     choosingUtilityKey = true
                 }
                 divider()
@@ -384,6 +394,23 @@ class SetupActivity : ComponentActivity() {
                 }
                 divider()
                 emojiSettings()
+            }
+            group("Меню удержания запятой") {
+                SettingsSwitchRow(
+                    title = "Значок «Эмодзи»",
+                    summary = "Удержание запятой открывает меню значков. Если выключить оба, удержание ничего не делает.",
+                    checked = values.holdEmoji,
+                    enabled = values.languageKeyMode != LanguageKeyMode.EMOJI,
+                    onCheckedChange = { save { putBoolean(KeyboardPreferences.HOLD_EMOJI, it) } },
+                )
+                divider()
+                SettingsSwitchRow(
+                    title = "Значок «Сменить язык»",
+                    summary = "Второй значок того же меню.",
+                    checked = values.holdLanguage,
+                    enabled = values.languageKeyMode != LanguageKeyMode.EMOJI,
+                    onCheckedChange = { save { putBoolean(KeyboardPreferences.HOLD_LANGUAGE, it) } },
+                )
             }
             group("Поведение клавиш") {
                 KeyboardHoldSetting(values.symbolHoldMs) { value ->

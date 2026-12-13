@@ -135,7 +135,7 @@ internal class KeyboardSymbolPopup(private val source: KeyboardSurface, private 
         val body = LinearLayout(source.context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(padding, padding, padding, padding)
-            accessibilityPaneTitle = "Эмодзи или язык"
+            accessibilityPaneTitle = choices.joinToString(" или ") { it.label }
         }
         choices.forEach { choice ->
             val button = ImageView(source.context).apply {

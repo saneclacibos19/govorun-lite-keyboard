@@ -238,15 +238,13 @@ class KeyboardSurface(context: Context, val action: (String) -> Unit,
             return@Runnable
         }
         if (down?.let(::holdEmoji) == true) return@Runnable
-        // The hold offers both choices at once: the emoji menu or the language switch.
+        // The hold offers the buttons the settings keep: the emoji menu, the language switch, or both.
         if (!swiping && !movedSpace && (holdsEmoji(down?.value) || holdsLanguageInstead(down?.value))) {
             held = true
-            val key = down
-            val choices = listOf(
-                IconChoice(R.drawable.ic_keyboard_smiley, "Эмодзи") { action("Эмодзи") },
-                IconChoice(R.drawable.ic_language, "Сменить язык") { action("Язык") },
-            )
-            if (key == null || key.value == "Эмодзи" || !symbolPopup.showIcons(key, choices)) action("Эмодзи")
+            val key = down ?: return@Runnable
+            val choices = holdChoices()
+            if (choices.isEmpty()) return@Runnable
+            if (key.value == "Эмодзи" || !symbolPopup.showIcons(key, choices)) action("Эмодзи")
             return@Runnable
         }
         if (!swiping && !movedSpace && down?.let(::showSymbolAlternates) == true) return@Runnable

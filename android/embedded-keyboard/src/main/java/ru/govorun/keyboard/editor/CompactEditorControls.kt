@@ -23,9 +23,10 @@ internal data class CompactEditorAction(val id: Int?, val label: CharSequence, v
     }
 }
 
+internal val newLineAction = CompactEditorAction(null, "Новая строка", R.drawable.ic_enter)
+
 internal fun compactEditorAction(info: EditorInfo?, recording: Boolean = false): CompactEditorAction {
-    val newLine = CompactEditorAction(null, "Новая строка", R.drawable.ic_enter)
-    if (recording) return newLine
+    if (recording) return newLineAction
     val options = info?.imeOptions ?: 0
     val action = options and EditorInfo.IME_MASK_ACTION
     if (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0) {
@@ -40,8 +41,12 @@ internal fun compactEditorAction(info: EditorInfo?, recording: Boolean = false):
                 return CompactEditorAction(action, "Перейти", R.drawable.ic_arrow_forward)
         }
     }
-    return newLine
+    return newLineAction
 }
+
+/** The face of the Enter key: with the adaptive switch off it keeps the newline look in every field. */
+internal fun enterKeyFace(context: Context, info: EditorInfo?, recording: Boolean = false): CompactEditorAction =
+    if (Appearance.adaptiveKeyboard(context)) compactEditorAction(info, recording) else newLineAction
 
 internal class CompactEditorKeyGesture(
     private val key: String,

@@ -134,7 +134,7 @@ internal fun KeyboardService.refreshBar() {
     window.window?.let { w ->
         configureKeyboardWindow(w, p.background, header.floating)
     }
-    val action = compactEditorAction(currentInputEditorInfo, voice.active)
+    val action = enterKeyFace(this, currentInputEditorInfo, voice.active)
     val actionChanged = surface.enterAction != action
     surface.enterAction = action
     if (redrawKeys || actionChanged) surface.invalidate()

@@ -13,7 +13,7 @@ import androidx.core.graphics.ColorUtils
 import com.product.ui.improvementIconInk
 import kotlin.math.roundToInt
 import ru.govorun.keyboard.editor.KeyboardContextualEdit
-import ru.govorun.keyboard.editor.compactEditorAction
+import ru.govorun.keyboard.editor.enterKeyFace
 import ru.govorun.keyboard.editor.keyboardTextEditIcon
 import ru.govorun.keyboard.*
 import ru.govorun.keyboard.R
@@ -132,7 +132,7 @@ internal fun KeyboardHeader.renderPanel(p: Palette,words: List<String>,status: S
     KeyboardIcons.tintHeaderButton(cancelButton, compactInk)
     KeyboardIcons.tintHeaderButton(editorActionButton, compactInk)
     inlineAutofill.tintDismissButton(p)
-    val action = compactEditorAction(ime?.currentInputEditorInfo, insertingCompactLineBreak)
+    val action = enterKeyFace(context, ime?.currentInputEditorInfo, insertingCompactLineBreak)
     if (editorAction != action) {
         editorAction = action
         editorActionButton.setImageResource(action.icon)

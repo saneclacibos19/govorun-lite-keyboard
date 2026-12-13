@@ -114,7 +114,7 @@ internal fun KeyboardSurface.drawKeyboardKeys(canvas: Canvas) {
             else -> key.value
         }
         val emojiComma = bottom && page == KeyboardPage.LETTERS && key.value == "," &&
-            languageMode != LanguageKeyMode.EMOJI
+            languageMode != LanguageKeyMode.EMOJI && KeyboardPreferences.holdEmoji(prefs)
         val icon = if (key.value == "↵") enterIcon else KeyboardIcons.resource(key.value, upper, capsLocked)
         if (icon != null) icons.draw(canvas, icon, r,
             style.content(key.value, if (actionAccent) p.onAccent else p.text, group), KeyboardIcons.KEY_SIZE * d)

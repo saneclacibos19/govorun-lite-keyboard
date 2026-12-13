@@ -15,6 +15,11 @@ internal object KeyboardPreferences {
     const val SYMBOL_HOLD_MS = "symbol_hold_ms"
     const val DEFAULT_SYMBOL_HOLD_MS = 300
     const val MAX_SYMBOL_HOLD_MS = 500
+    const val HOLD_EMOJI = "hold_emoji"
+    const val HOLD_LANGUAGE = "hold_language"
+
+    fun holdEmoji(prefs: SharedPreferences) = prefs.getBoolean(HOLD_EMOJI, true)
+    fun holdLanguage(prefs: SharedPreferences) = prefs.getBoolean(HOLD_LANGUAGE, true)
 
     fun doubleSpacePeriod(prefs: SharedPreferences) = prefs.getBoolean(PERIOD, true)
 

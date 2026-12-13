@@ -31,6 +31,18 @@ internal fun KeyboardSurface.holdsEmoji(key: String?): Boolean {
  */
 internal fun KeyboardSurface.holdsLanguageInstead(key: String?): Boolean = false
 
+/** The buttons the hold menu offers, in the order the settings keep them. */
+internal fun holdChoices(emoji: Boolean, language: Boolean, action: (String) -> Unit): List<IconChoice> = buildList {
+    if (emoji) add(IconChoice(R.drawable.ic_keyboard_smiley, "Эмодзи") { action("Эмодзи") })
+    if (language) add(IconChoice(R.drawable.ic_language, "Сменить язык") { action("Язык") })
+}
+
+/** Both settings off leave the hold silent instead of falling back to the emoji panel. */
+internal fun KeyboardSurface.holdChoices(): List<IconChoice> {
+    val prefs = Appearance.prefs(context)
+    return holdChoices(KeyboardPreferences.holdEmoji(prefs), KeyboardPreferences.holdLanguage(prefs), action)
+}
+
 internal fun KeyboardSurface.letterHoldDigits(prefs: SharedPreferences) =
     !numberRow && prefs.getBoolean(KeyboardPreferences.LONG_PRESS_DIGITS, true)
 
