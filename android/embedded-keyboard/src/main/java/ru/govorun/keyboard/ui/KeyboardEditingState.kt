@@ -88,6 +88,8 @@ internal fun KeyboardService.observeTypedParagraph(around: SurroundingText?) {
 /** A pinned clipboard entry whose beginning is exactly what the user has typed so far. */
 private fun KeyboardService.templateSuggestion(show: Boolean, allowed: Boolean): String? {
     if (!show || !allowed || password || surface.compact || surface.numeric || surface.emoji) return null
+    // «Приватный режим»: a private field is offered no pinned clipboard text.
+    if (privateFieldsProtected()) return null
     if (surface.page != KeyboardPage.LETTERS) return null
     if (!Appearance.prefs(this).getBoolean(KeyboardPreferences.TEMPLATE_SUGGESTIONS, true)) return null
     val typed = wordEdit.word ?: return null

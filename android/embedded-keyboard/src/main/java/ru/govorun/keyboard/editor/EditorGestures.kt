@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package ru.govorun.keyboard.editor
 
-import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -10,7 +9,6 @@ import ru.govorun.input.AospCursorState
 import ru.govorun.keyboard.EditorOps
 import kotlin.math.abs
 
-private const val TAG = "GovorunGesture"
 /** Below a frame the per-letter highlight only costs redraws. */
 private const val GLIDE_MIN_TICK_MS = 6L
 
@@ -127,7 +125,6 @@ internal class EditorGestures {
         }
         if (!moveHighlight(preview, next)) {
             rejected = true
-            Log.i(TAG, "preview refused: selection rejected")
             return
         }
         if (next == preview.target) return
@@ -139,13 +136,11 @@ internal class EditorGestures {
 
     fun previewDelete(epoch: Long, ic: InputConnection, words: Float, stepMs: Long, animate: Boolean, letter: Int, growOnly: Boolean, begin: () -> Boolean, started: () -> Unit) {
         if (rejected) {
-            Log.i(TAG, "preview ignored: stroke already rejected")
             return
         }
         val preview = deletion ?: run {
             val fresh = (if (begin()) startDeletePreview(epoch, ic) else null) ?: run {
                 rejected = true
-                Log.i(TAG, "preview refused: editor did not give a start")
                 return
             }
             deletion = fresh
@@ -154,7 +149,6 @@ internal class EditorGestures {
         }
         if (preview.editor != epoch || preview.connection !== ic) {
             rejected = true
-            Log.i(TAG, "preview refused: editor or connection changed")
             return
         }
         val first = preview.start < 0
@@ -179,7 +173,6 @@ internal class EditorGestures {
                 ownsDeletePreview(preview, epoch, ic)) return
             if (!moveHighlight(preview, target)) {
                 rejected = true
-                Log.i(TAG, "preview refused: selection rejected at target $target")
             }
             return
         }

@@ -154,6 +154,10 @@ class KeyboardSurface(context: Context, val action: (String) -> Unit,
     internal var spaceCursorBlocked = false
     internal val cursorFeedback get() = movedSpace && !spaceCursorBlocked
     internal var pendingDelete = false
+    /** When the finger has held the delete key long enough for a selection stroke. */
+    internal var deleteHoldAt = 0L
+    /** The gesture setting read once when the stroke starts, or null before it does. */
+    internal var deleteAccelerated: Boolean? = null
     internal var draggingDelete = false
     internal var wordsToDelete = 0f
     /** Words the hold at the edge added (or removed) on top of the distance the finger covers. */
@@ -240,10 +244,11 @@ class KeyboardSurface(context: Context, val action: (String) -> Unit,
         if (down?.let(::holdEmoji) == true) return@Runnable
         // The hold offers the buttons the settings keep: the emoji menu, the language switch, or both.
         if (!swiping && !movedSpace && (holdsEmoji(down?.value) || holdsLanguageInstead(down?.value))) {
-            held = true
             val key = down ?: return@Runnable
             val choices = holdChoices()
+            // Nothing to offer: the stroke stays an ordinary tap instead of swallowing the key.
             if (choices.isEmpty()) return@Runnable
+            held = true
             if (key.value == "Эмодзи" || !symbolPopup.showIcons(key, choices)) action("Эмодзи")
             return@Runnable
         }

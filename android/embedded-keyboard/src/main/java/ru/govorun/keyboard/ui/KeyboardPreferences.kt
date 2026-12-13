@@ -21,6 +21,9 @@ internal object KeyboardPreferences {
     fun holdEmoji(prefs: SharedPreferences) = prefs.getBoolean(HOLD_EMOJI, true)
     fun holdLanguage(prefs: SharedPreferences) = prefs.getBoolean(HOLD_LANGUAGE, true)
 
+    /** The hold menu offers at least one icon; both off leave the hold doing nothing at all. */
+    fun holdsIconMenu(prefs: SharedPreferences) = holdEmoji(prefs) || holdLanguage(prefs)
+
     fun doubleSpacePeriod(prefs: SharedPreferences) = prefs.getBoolean(PERIOD, true)
 
     fun symbolHoldMs(prefs: SharedPreferences) =

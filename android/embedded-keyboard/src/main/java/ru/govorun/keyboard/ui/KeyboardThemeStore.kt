@@ -15,32 +15,48 @@ import org.json.JSONObject
  */
 internal class KeyboardThemeStore(private val directory: File) {
     private val file = AtomicFile(File(directory, "keyboard-themes.json"))
-    @Volatile private var cached: List<UserTheme>? = null
+    /** What the file holds, and whether every stored theme survived decoding. */
+    private data class Stored(val themes: List<UserTheme>, val complete: Boolean)
 
-    fun read(): List<UserTheme> {
+    @Volatile private var cached: Stored? = null
+
+    fun read(): List<UserTheme> = stored()?.themes.orEmpty()
+
+    /**
+     * The stored list when the file was understood whole, otherwise null: a theme this build dropped
+     * may still own a font file, so nothing on disk may be deleted on an incomplete answer.
+     */
+    @Synchronized
+    fun readForPruning(): List<UserTheme>? = stored()?.takeIf { it.complete }?.themes
+
+    @Synchronized
+    private fun stored(): Stored? {
         cached?.let { return it }
         // Nothing here may throw: the keyboard asks for this list while it draws, so a file this build
         // cannot read must leave it on the dynamic theme instead of taking the whole IME down.
         val decoded = try {
             decodeStored()
         } catch (_: IOException) {
-            emptyList()
+            null
         }
         cached = decoded
         return decoded
     }
 
-    private fun decodeStored(): List<UserTheme> {
+    private fun decodeStored(): Stored {
         val stored = try {
             file.openRead().use { input ->
                 // A file larger than anything this build writes is not ours: it stays on disk untouched.
-                if (input.channel.size() > MAX_FILE_BYTES) return emptyList()
+                if (input.channel.size() > MAX_FILE_BYTES) return Stored(emptyList(), complete = false)
                 input.readBytes()
             }
         } catch (_: FileNotFoundException) {
-            return emptyList()
+            return Stored(emptyList(), complete = true)
         }
-        return if (stored.isEmpty() || stored.size > MAX_FILE_BYTES) emptyList() else decode(stored)
+        if (stored.size > MAX_FILE_BYTES) return Stored(emptyList(), complete = false)
+        // An empty file is a write that never finished: nothing may be pruned on it.
+        if (stored.isEmpty()) return Stored(emptyList(), complete = false)
+        return decode(stored)
     }
 
     fun write(themes: List<UserTheme>) {
@@ -56,7 +72,7 @@ internal class KeyboardThemeStore(private val directory: File) {
             file.failWrite(stream)
             throw failure
         }
-        cached = kept
+        cached = Stored(kept, complete = true)
     }
 
     /** Adds [theme] or replaces the one with the same id, and returns the stored list. */
@@ -72,17 +88,20 @@ internal class KeyboardThemeStore(private val directory: File) {
 
     fun find(id: String?): UserTheme? = id?.let { wanted -> read().firstOrNull { it.id == wanted } }
 
-    private fun decode(bytes: ByteArray): List<UserTheme> {
+    private fun decode(bytes: ByteArray): Stored {
         val json = try {
             JSONObject(String(bytes, Charsets.UTF_8))
         } catch (_: Exception) {
             keepUnreadable(bytes)
-            return emptyList()
+            return Stored(emptyList(), complete = false)
         }
-        val array = json.optJSONArray("themes") ?: return emptyList()
-        return List(minOf(array.length(), UserTheme.MAX_THEMES)) { index ->
+        val array = json.optJSONArray("themes") ?: return Stored(emptyList(), complete = false)
+        val themes = List(minOf(array.length(), UserTheme.MAX_THEMES)) { index ->
             runCatching { decodeTheme(array.getJSONObject(index)) }.getOrNull()
         }.filterNotNull().filter(::valid)
+        // A theme this build dropped must not take its font file with it.
+        val complete = array.length() <= UserTheme.MAX_THEMES && themes.size == array.length()
+        return Stored(themes, complete)
     }
 
     private fun decodeTheme(value: JSONObject): UserTheme {
@@ -92,12 +111,18 @@ internal class KeyboardThemeStore(private val directory: File) {
             name = value.getString("name"),
             base = value.getString("base"),
             overrides = ThemeOverrides(
-                groups = decodeStyles(overrides?.optJSONObject("groups"))?.mapKeys { KeyGroup.valueOf(it.key) }.orEmpty(),
+                // A group this build does not know is skipped; the rest of the theme still loads.
+                groups = decodeStyles(overrides?.optJSONObject("groups"))?.let { styles ->
+                    styles.mapNotNull { (name, style) ->
+                        KeyGroup.entries.firstOrNull { it.name == name }?.let { it to style }
+                    }.toMap()
+                }.orEmpty(),
                 keys = decodeStyles(overrides?.optJSONObject("keys")).orEmpty(),
             ),
             fontId = value.optString("fontId").takeIf(String::isNotEmpty),
+            // An unknown mode falls back to the default key instead of dropping the whole theme.
             languageKey = value.optString("languageKey").takeIf(String::isNotEmpty)
-                ?.let { LanguageKeyMode.valueOf(it) } ?: LanguageKeyMode.DEFAULT,
+                ?.let { raw -> LanguageKeyMode.entries.firstOrNull { it.name == raw } } ?: LanguageKeyMode.DEFAULT,
             languageSymbol = value.optString("languageSymbol").takeIf(String::isNotEmpty),
         )
     }
@@ -108,7 +133,8 @@ internal class KeyboardThemeStore(private val directory: File) {
                 KeyStyle(
                     background = style.optInt("background", NO_COLOR).takeIf { it != NO_COLOR },
                     content = style.optInt("content", NO_COLOR).takeIf { it != NO_COLOR },
-                    radius = style.optDouble("radius", Double.NaN).takeIf { !it.isNaN() }?.toFloat(),
+                    radius = style.optDouble("radius", Double.NaN).takeIf { !it.isNaN() }?.toFloat()
+                        ?.coerceIn(0f, MAX_RADIUS_DP),
                 )
             } ?: KeyStyle()
         }
@@ -142,9 +168,7 @@ internal class KeyboardThemeStore(private val directory: File) {
         if (theme.name.isBlank() || theme.name.length > UserTheme.MAX_NAME) return false
         if (theme.base.isBlank()) return false
         if (theme.overrides.keys.size > UserTheme.MAX_KEYS) return false
-        val radiusOk = (theme.overrides.groups.values + theme.overrides.keys.values)
-            .all { it.radius == null || it.radius in 0f..MAX_RADIUS_DP }
-        if (!radiusOk) return false
+        // The radius is clamped when it is read, so an out-of-range value never costs the theme.
         if (theme.languageKey == LanguageKeyMode.SYMBOL) {
             val symbol = theme.languageSymbol ?: return false
             if (symbol.isEmpty() || symbol.length > UserTheme.MAX_SYMBOL) return false

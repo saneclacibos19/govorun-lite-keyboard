@@ -23,7 +23,8 @@ internal fun KeyboardService.clearEditorAction() {
 }
 
 internal fun KeyboardService.warmTemplates() {
-    if (!privateMode && !templates.loaded && !loadingTemplates) {
+    // A file this build could not open is not retried on every word: the keyboard works without it.
+    if (!privateMode && !templates.loaded && !templates.unreadable && !loadingTemplates) {
         loadingTemplates = true
         updateTemplates(applied = {
             val connection = aliasWaitingForTemplates

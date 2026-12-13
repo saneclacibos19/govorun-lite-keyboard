@@ -28,6 +28,9 @@ const val BACKGROUND_LISTENING = "keyboard_background_listening"
 /** Screenshots and screen recording are blocked while the clipboard panel is open. */
 const val SECURE_BUFFER = "keyboard_secure_buffer"
 
+/** Private fields also keep the pinned-template hint and the dictated text out of the keyboard's storage. */
+const val PRIVATE_MODE = "keyboard_private_mode"
+
 /** Keyboard-wide language key setting; older builds kept it inside the theme instead. */
 const val LANGUAGE_KEY_MODE = "keyboard_language_mode"
 const val LANGUAGE_KEY_SYMBOL = "keyboard_language_symbol"
@@ -42,6 +45,9 @@ object Appearance {
     fun backgroundListening(c: Context): Boolean = prefs(c).getBoolean(BACKGROUND_LISTENING, false)
 
     fun secureBuffer(c: Context): Boolean = prefs(c).getBoolean(SECURE_BUFFER, false)
+
+    /** True while the person asked private fields to skip the template hint and the voice history. */
+    fun privateFieldsRespected(c: Context): Boolean = prefs(c).getBoolean(PRIVATE_MODE, false)
 
     /** What the bottom-row language key does; a value from an old theme or the old switch is still respected. */
     internal fun languageKeyMode(c: Context): LanguageKeyMode {

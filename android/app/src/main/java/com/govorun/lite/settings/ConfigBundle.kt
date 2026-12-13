@@ -35,8 +35,11 @@ internal object ConfigBundle {
     private const val MAX_TOTAL_BYTES = 64 shl 20
     private const val MAX_ENTRIES = 300
 
-    /** The preference files this app and its keyboard own. */
-    private val PREF_FILES = listOf("govorun_lite_prefs", "appearance", "keyboard_emoji_settings")
+    /**
+     * The keyboard's own preference files. The app's settings live in [DB] and travel as the database;
+     * the old `govorun_lite_prefs.xml` is a leftover nothing writes any more, so it is not packed.
+     */
+    private val PREF_FILES = listOf("appearance", "keyboard_emoji_settings")
 
     /** The app's settings live in a documents database; its journal travels with it. */
     private val DB_FILES = listOf(DB, "$DB-wal", "$DB-shm")
@@ -52,8 +55,8 @@ internal object ConfigBundle {
             zip.write(manifest(context).toString().toByteArray())
             zip.closeEntry()
             PREF_FILES.forEach { name ->
-                // Commit first: the file on disk must hold what this process already changed.
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().commit()
+                // Read the file as the keyboard left it. Touching this process' own copy would write
+                // its older values back and roll back a theme the person changed in the keyboard.
                 val file = File(sharedPrefsDir(context), "$name.xml")
                 if (file.isFile) put(zip, PREF_DIR + name + ".xml", file.readBytes())
             }

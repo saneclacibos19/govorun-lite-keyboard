@@ -82,7 +82,14 @@ internal object KeyboardThemeFonts {
     fun typeface(context: Context, fontId: String): Typeface? {
         cached?.let { if (cachedId == fontId) return it }
         preset(fontId)?.let { bundled ->
-            val face = runCatching { context.resources.getFont(bundled.resource) }.getOrNull() ?: return null
+            // A preset is a Latin and Cyrillic subset: the system face draws the glyphs it lacks
+            // (₽ € • √ π ∆) instead of leaving empty boxes on the symbol pages.
+            val face = runCatching {
+                val family = FontFamily.Builder(Font.Builder(context.resources, bundled.resource).build()).build()
+                Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build()
+            }.getOrNull()
+                ?: runCatching { context.resources.getFont(bundled.resource) }.getOrNull()
+                ?: return null
             cachedId = fontId
             cached = face
             return face

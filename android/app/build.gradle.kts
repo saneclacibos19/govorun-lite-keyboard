@@ -135,7 +135,8 @@ android {
         // Uncompressed keyboard model assets are mapped straight from the APK instead of being
         // copied into the IME heap: the bytes stay file-backed pages the kernel can reclaim.
         noCompress += listOf("onnx", "rup", "ruc", "rur", "cws",
-            "russian-dialogue-predictions.bin", "russian-literal-forms.bin", "russian-case-forms.bin")
+            "russian-dialogue-predictions.bin", "russian-literal-forms.bin", "russian-case-forms.bin",
+            "russian-initial-omissions.bin")
     }
 
     compileOptions {

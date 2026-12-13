@@ -27,6 +27,10 @@ internal class KeyboardTemplates private constructor(directory: File) {
     private val file = AtomicFile(File(directory, "keyboard-templates.json"))
     @Volatile private var entries: List<KeyboardTemplate>? = null
 
+    /** True once this process found the file unreadable: a file it cannot open is never rewritten. */
+    @Volatile var unreadable = false
+        private set
+
     val loaded: Boolean get() = entries != null
 
     fun current(): List<KeyboardTemplate> = entries.orEmpty()
@@ -38,47 +42,67 @@ internal class KeyboardTemplates private constructor(directory: File) {
         return entries?.firstOrNull { it.alias.isNotEmpty() && it.alias.equals(key, ignoreCase = true) }
     }
 
+    /**
+     * The stored entries. A file this build cannot open is left on disk untouched and the keyboard
+     * works without its templates: the failure is remembered so the next word does not retry it.
+     */
     @Synchronized
     fun read(): List<KeyboardTemplate> {
         entries?.let { return it }
         val stored = try {
             file.openRead().use { input ->
-                require(input.channel.size() <= MAX_FILE_BYTES)
+                if (input.channel.size() > MAX_FILE_BYTES) return unreadableNow()
                 input.readBytes()
             }
         } catch (_: FileNotFoundException) {
             ByteArray(0)
+        } catch (_: Exception) {
+            return unreadableNow()
         }
-        require(stored.size <= MAX_FILE_BYTES)
-        val sealed = KeyboardTemplateCipher.open(stored)
-        val json = when {
-            sealed != null -> JSONArray(String(sealed, Charsets.UTF_8))
-            stored.isEmpty() -> JSONArray()
-            // Written before encryption: parsed once and rewritten sealed at the end of this read.
-            stored[0] == '['.code.toByte() -> JSONArray(String(stored, Charsets.UTF_8))
-            else -> {
-                keepUnreadable(stored)
-                return emptyList()
+        if (stored.size > MAX_FILE_BYTES) return unreadableNow()
+        val sealed = try {
+            KeyboardTemplateCipher.open(stored)
+        } catch (_: IOException) {
+            // Corrupted bytes or a key this build cannot use: the file is not ours to rewrite.
+            return unreadableNow()
+        }
+        val json = try {
+            when {
+                sealed != null -> JSONArray(String(sealed, Charsets.UTF_8))
+                stored.isEmpty() -> JSONArray()
+                // Written before encryption: parsed once and rewritten sealed at the end of this read.
+                stored[0] == '['.code.toByte() -> JSONArray(String(stored, Charsets.UTF_8))
+                else -> {
+                    keepUnreadable(stored)
+                    return emptyList()
+                }
             }
+        } catch (_: Exception) {
+            return unreadableNow()
         }
-        require(json.length() <= MAX_TEMPLATES)
-        val decoded = List(json.length()) { index ->
-            val value = json.getJSONObject(index)
-            KeyboardTemplate(value.getString("id"), value.getString("text"), value.getString("alias")).also {
-                require(it.id.length in 1..64 && valid(it.text, it.alias))
-            }
+        if (json.length() > MAX_TEMPLATES) return unreadableNow()
+        // A single broken entry is dropped instead of taking the whole keyboard down with it.
+        val decoded = ArrayList<KeyboardTemplate>(json.length())
+        for (index in 0 until json.length()) {
+            val value = runCatching { json.getJSONObject(index) }.getOrNull() ?: continue
+            val item = runCatching {
+                KeyboardTemplate(value.getString("id"), value.getString("text"), value.getString("alias"))
+            }.getOrNull() ?: continue
+            if (item.id.length !in 1..64 || !valid(item.text, item.alias)) continue
+            if (decoded.any { known -> known.id == item.id }) continue
+            decoded += item
         }
-        require(decoded.map(KeyboardTemplate::id).distinct().size == decoded.size)
-        val aliases = decoded.map(KeyboardTemplate::alias).filter(String::isNotEmpty)
-        require(aliases.withIndex().none { (index, alias) ->
-            aliases.take(index).any { it.equals(alias, ignoreCase = true) }
-        })
         if (sealed == null && stored.isNotEmpty()) {
             write(decoded)
             // The atomic write keeps the previous file as a backup, and that one is still readable.
             File(file.baseFile.path + ".bak").delete()
         }
         return decoded.also { entries = it }
+    }
+
+    private fun unreadableNow(): List<KeyboardTemplate> {
+        unreadable = true
+        return emptyList()
     }
 
     /** Keeps a template file this build cannot open instead of overwriting it with an empty list. */
@@ -102,6 +126,8 @@ internal class KeyboardTemplates private constructor(directory: File) {
 
     @Synchronized
     fun save(id: String?, text: String, aliasInput: String): Save {
+        // The stored file could not be opened: writing would replace entries this build cannot read.
+        if (unreadable) return Save.INVALID
         val alias = aliasInput.trim().replace(aliasDashes, "-")
         if (!valid(text, alias)) return Save.INVALID
         val old = read()
@@ -117,6 +143,7 @@ internal class KeyboardTemplates private constructor(directory: File) {
 
     @Synchronized
     fun pin(texts: List<String>): Save {
+        if (unreadable) return Save.INVALID
         val old = read()
         val known = old.mapTo(hashSetOf(), KeyboardTemplate::text)
         val fresh = texts.distinct().filterNot(known::contains)
@@ -128,7 +155,7 @@ internal class KeyboardTemplates private constructor(directory: File) {
 
     @Synchronized
     fun remove(ids: Set<String>): Save {
-        if (ids.isEmpty()) return Save.SAVED
+        if (ids.isEmpty() || unreadable) return Save.SAVED
         val old = read()
         val kept = old.filterNot { it.id in ids }
         if (kept.size != old.size) write(kept)

@@ -104,7 +104,7 @@ class SetupActivity : ComponentActivity() {
         val languageKeyMode: LanguageKeyMode, val languageSymbol: String?, val adaptiveKeyboard: Boolean,
         val hardwareKeyboardMode: HardwareKeyboardMode, val compactInLandscape: Boolean,
         val clipboardHistory: Boolean, val autoCollapseFloating: Boolean, val symbolHoldMs: Int, val systemUserDictionary: Boolean,
-        val secureBuffer: Boolean, val holdEmoji: Boolean, val holdLanguage: Boolean)
+        val secureBuffer: Boolean, val holdEmoji: Boolean, val holdLanguage: Boolean, val privateMode: Boolean)
 
     private lateinit var options: MutableState<Options>
     private val provider get() = applicationContext as EmbeddedVoiceProvider
@@ -179,7 +179,7 @@ class SetupActivity : ComponentActivity() {
         prefs.getBoolean(FLOATING_AUTO_COLLAPSE, true), KeyboardPreferences.symbolHoldMs(prefs),
         KeyboardPreferences.systemUserDictionaryEnabled(prefs),
         Appearance.secureBuffer(this),
-        KeyboardPreferences.holdEmoji(prefs), KeyboardPreferences.holdLanguage(prefs))
+        KeyboardPreferences.holdEmoji(prefs), KeyboardPreferences.holdLanguage(prefs), Appearance.privateFieldsRespected(this))
     private fun save(change: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(change).apply()
         options.value = readOptions()
@@ -586,6 +586,15 @@ class SetupActivity : ComponentActivity() {
                 summary = stringResource(R.string.keyboard_history_summary),
                 checked = values.clipboardHistory,
                 onCheckedChange = { save { putBoolean(CLIPBOARD_HISTORY, it) } },
+            )
+        }
+        group("Приватные поля") {
+            SettingsSwitchRow(
+                title = "Приватный режим",
+                summary = "В приватных полях и приватных вкладках не предлагает Закрепы и не сохраняет надиктованное " +
+                    "в «Голосовые». Выключено — клавиатура ведёт себя как раньше.",
+                checked = values.privateMode,
+                onCheckedChange = { save { putBoolean(PRIVATE_MODE, it) } },
             )
         }
         group("Что защищено") {

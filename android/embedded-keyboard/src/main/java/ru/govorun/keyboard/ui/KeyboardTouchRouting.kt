@@ -2,7 +2,6 @@
 package ru.govorun.keyboard.ui
 
 import android.graphics.*
-import android.util.Log
 import android.os.*
 import android.view.*
 import android.view.accessibility.*
@@ -120,9 +119,15 @@ private fun KeyboardSurface.handleStroke(e: MotionEvent): Boolean {
             visualTrail.add(e.x,e.y,e.eventTime)
             if (down?.value == "⌫") {
                 pendingDelete = !privateField && Appearance.prefs(context).getBoolean(KeyboardPreferences.GESTURE_DELETE, true)
+                // The selection gesture starts only after a short hold on the key.
+                deleteHoldAt = e.eventTime + DELETE_GESTURE_HOLD_MS
+                deleteAccelerated = null
                 repeatDelete.start(this, down!!.rect)
             }
             else down?.let { key ->
+                // Both hold icons off leave the comma an ordinary key: no menu, no waiting, no swallowed tap.
+                if (key.value == "," && holdsEmoji(key.value) &&
+                    !KeyboardPreferences.holdsIconMenu(Appearance.prefs(context))) return@let
                 val delay = when {
                     holdsEmoji(key.value) -> KeyboardPreferences.symbolHoldMs(Appearance.prefs(context)).let {
                         if (it > 0) it else KeyboardPreferences.DEFAULT_SYMBOL_HOLD_MS
@@ -163,7 +168,8 @@ private fun KeyboardSurface.handleStroke(e: MotionEvent): Boolean {
                     repeatDelete.stop()
                     held = false
                 }
-                if (!held) updateDeleteDrag(e.x, e.y)
+                // Nothing about the selection is computed before the hold elapses.
+                if (!held && deleteGestureReady(e.eventTime)) updateDeleteDrag(e.x, e.y)
             } else if (down?.operator == true) {
                 val step = (operatorRail?.height() ?: 0f) / 4
                 if (step > 0 && (held || abs(e.y - downY) > 8 * d)) {
@@ -187,7 +193,7 @@ private fun KeyboardSurface.handleStroke(e: MotionEvent): Boolean {
             if (symbolPopup.isShowing) { symbolPopup.finish(e.x, e.y); cancelTouch(); performClick(); return true }
             if (emoji && finishEmojiTouch(e.x, e.y)) return true
             handler.removeCallbacksAndMessages(null)
-            if (pendingDelete && !held) updateDeleteDrag(e.x, e.y)
+            if (pendingDelete && !held && deleteGestureReady(e.eventTime)) updateDeleteDrag(e.x, e.y)
             val wordSwipe = swiping
             if (wordSwipe) {
                 trace.add(normalized(e.x, minOf(e.y, spaceTraceCeiling), e.eventTime))
@@ -249,8 +255,17 @@ internal fun KeyboardSurface.cancelSelectionCancel() {
 
 private const val DELETE_CANCEL_HOLD_MS = 1_000L
 
+/** A tap or a wobble never selects: the stroke becomes a selection only after this short hold. */
+private const val DELETE_GESTURE_HOLD_MS = 120L
+
+/** True once the finger has held long enough for the stroke to mean the selection gesture. */
+private fun KeyboardSurface.deleteGestureReady(eventTime: Long) = eventTime >= deleteHoldAt
+
+/** Read once per stroke: the setting cannot change while the finger is down. */
+private fun KeyboardSurface.deleteAcceleration(): Boolean =
+    deleteAccelerated ?: Appearance.prefs(context).gestureDeleteAcceleration().also { deleteAccelerated = it }
+
 internal fun KeyboardSurface.abandonDeleteSelection() {
-    Log.i("GovorunGesture", "selection abandoned")
     deleteAbandoned = true
     draggingDelete = false
     autoScheduled = false
@@ -320,7 +335,7 @@ private fun KeyboardSurface.updateDeleteDrag(x: Float, y: Float) {
     val byDistance = deletionDragWordAmount(downX - x, y - downY, d, true) ?: return
     distanceWords = byDistance
     if (byDistance <= 0f) autoExtra = 0f
-    val accelerated = Appearance.prefs(context).gestureDeleteAcceleration()
+    val accelerated = deleteAcceleration()
     val letterBlock = accelerated && abs(adaptiveSlider(x, width.toFloat())) < AUTO_LEVEL_MID
     // The pull grows the highlight; inside the character block only its hold moves the edge.
     if (!letterBlock) {
@@ -333,9 +348,8 @@ private fun KeyboardSurface.updateDeleteDrag(x: Float, y: Float) {
 }
 
 private fun KeyboardSurface.scheduleDeleteAutoRepeat(x: Float, y: Float) {
-    Log.i("GovorunGesture", "schedule x=$x letter=${abs(adaptiveSlider(x, width.toFloat())) < AUTO_LEVEL_MID} side=${if (adaptiveSlider(x, width.toFloat()) < 0f) 1 else -1}")
     if (!draggingDelete || width <= 0) return stopDeleteAutoRepeat()
-    val accelerated = Appearance.prefs(context).gestureDeleteAcceleration()
+    val accelerated = deleteAcceleration()
     val left: Boolean
     val rate: Float
     if (accelerated) {
@@ -405,12 +419,15 @@ internal fun KeyboardSurface.cancelTouch(keepTrail: Boolean=false, keepReleasedP
     if (draggingDelete) finishDelete(false)
     if (movedSpace) finishCursor(true)
     handler.removeCallbacksAndMessages(null)
+    // A stroke that ends here must not leave the space-cancel count armed for the next one.
+    cancelSelectionCancel()
     trace.clear()
     if (keepTrail) handler.postDelayed(expireTrail, SwipeTrail.MAX_FADE_MILLIS)
     else visualTrail.clear()
     down = null; swiping = false; movedSpace = false; held = false
     spaceAbandoned = false; spaceCursorBlocked = false; edgeStart = false
     pendingDelete = false; draggingDelete = false; deleteAbandoned = false
+    deleteHoldAt = 0L; deleteAccelerated = null
     wordsToDelete = 0f; autoExtra = 0f
     letterDeleteActive = false
     autoLetterMode = false

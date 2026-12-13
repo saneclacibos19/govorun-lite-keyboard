@@ -99,6 +99,12 @@ internal fun keyboardThemeName(context: android.content.Context, id: String): St
     return theme?.name ?: "Динамический цвет"
 }
 
+/** Only a fully read theme file says which fonts are still in use: a failed read deletes nothing. */
+private fun pruneFonts(context: android.content.Context, store: KeyboardThemeStore) {
+    val themes = store.readForPruning() ?: return
+    KeyboardThemeFonts.prune(context, themes)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KeyboardThemePicker(
@@ -155,7 +161,7 @@ internal fun KeyboardThemePicker(
     fun deleteTheme(theme: UserTheme) {
         userThemes = store.remove(theme.id)
         if (selectedTheme == USER_THEME_PREFIX + theme.id) save { putString("color", SYSTEM_COLOR) }
-        KeyboardThemeFonts.prune(context, userThemes)
+        pruneFonts(context, store)
     }
     // An edit of the active theme changes no preference, so the keyboard is rebuilt here instead.
     fun refreshKeyboard() {
@@ -164,7 +170,7 @@ internal fun KeyboardThemePicker(
     // Fonts of an abandoned draft are no longer referenced by any stored theme once the window closes.
     fun closeSheet() {
         previewTheme = null
-        KeyboardThemeFonts.prune(context, store.read())
+        pruneFonts(context, store)
     }
     // Cancel takes back a theme made in this sheet, as if it had never been created.
     fun cancelSheet() {

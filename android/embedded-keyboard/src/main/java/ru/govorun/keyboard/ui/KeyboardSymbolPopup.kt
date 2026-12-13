@@ -200,7 +200,9 @@ internal class KeyboardSymbolPopup(private val source: KeyboardSurface, private 
                 screenX >= location[0] && screenX < location[0] + button.width &&
                     screenY >= location[1] && screenY < location[1] + button.height
             }
-            if (next != null && (next !== selectedIcon || anchor.contains(x, y))) selectIcon(next)
+            // The default icon is only a preview: away from the menu and the key nothing stays chosen,
+            // so releasing the finger there performs no action at all.
+            if (next != null) selectIcon(next) else if (!anchor.contains(x, y)) selectIcon(null)
             return
         }
         source.getLocationOnScreen(location)
@@ -250,7 +252,7 @@ internal class KeyboardSymbolPopup(private val source: KeyboardSurface, private 
     }
 
     private fun selectIcon(next: ImageView?) {
-        if (next == null || selectedIcon === next) return
+        if (selectedIcon === next) return
         selectedIcon = next
         val palette = Appearance.palette(source.context)
         val density = source.resources.displayMetrics.density

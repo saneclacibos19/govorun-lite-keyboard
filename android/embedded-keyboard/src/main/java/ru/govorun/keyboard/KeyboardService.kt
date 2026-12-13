@@ -173,9 +173,17 @@ class KeyboardService : InputMethodService(), KeyboardVoiceEditor {
         if (dictated.isEmpty()) return
         val text = dictated.toString()
         dictated.clear()
+        // «Приватный режим»: a private field leaves neither the templates nor the dictation behind.
+        if (privateFieldsProtected()) return
         runCatching { voiceHistory.record(text) }
         clipboardPanel?.historyChanged()
     }
+
+    /**
+     * True in a private field while the person keeps «Приватный режим» on: no template hint and no
+     * dictated text in the voice history. Off, private fields behave exactly as before.
+     */
+    internal fun privateFieldsProtected(): Boolean = privateMode && Appearance.privateFieldsRespected(this)
 
     /** Screenshots and screen recording are blocked only while the buffer panel is on screen. */
     internal fun secureBufferPanel(open: Boolean) {

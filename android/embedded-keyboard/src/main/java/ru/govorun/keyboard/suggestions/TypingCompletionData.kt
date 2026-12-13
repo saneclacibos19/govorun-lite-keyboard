@@ -32,21 +32,17 @@ internal object TypingCompletionData {
             val predictions = if (language == "ru") {
                 assets.open("keyboard/russian-prediction-exclusions.tsv").bufferedReader().useLines { PredictionSpellings(it) }
             } else PredictionSpellings()
-            assets.openFd("keyboard/$filename").use { fd ->
-                fd.createInputStream().use { stream ->
-                    val mapped = stream.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
-                    TypedLexicon(RupTable(mapped, alphabet), alphabet, predictions).also { lexicon ->
-                        val prefix = filename.substringBefore('-')
-                        assets.open("keyboard/$prefix-common-ids.bin").buffered().use { input ->
-                            val index = java.io.DataInputStream(input)
-                            require(index.readInt() == 0x43494431 && index.readInt() == lexicon.size)
-                            val count = index.readInt()
-                            require(count in 0..lexicon.size)
-                            val ids = IntArray(count) { index.readInt().also { require(it in 0 until lexicon.size) } }
-                            require(index.read() == -1)
-                            lexicon.prepareAutomaticCorrections(ids)
-                        }
-                    }
+            val vocabulary = assets.mapped(filename) ?: throw IOException("keyboard/$filename is not packed uncompressed")
+            TypedLexicon(RupTable(vocabulary, alphabet), alphabet, predictions).also { lexicon ->
+                val prefix = filename.substringBefore('-')
+                assets.open("keyboard/$prefix-common-ids.bin").buffered().use { input ->
+                    val index = java.io.DataInputStream(input)
+                    require(index.readInt() == 0x43494431 && index.readInt() == lexicon.size)
+                    val count = index.readInt()
+                    require(count in 0..lexicon.size)
+                    val ids = IntArray(count) { index.readInt().also { require(it in 0 until lexicon.size) } }
+                    require(index.read() == -1)
+                    lexicon.prepareAutomaticCorrections(ids)
                 }
             }
         } catch (error: IOException) {
