@@ -38,7 +38,7 @@ internal class KeyboardPanelMenu(private val context: Context, private val selec
     private var popup: PopupWindow? = null
     val visible get() = popup != null
     private var showingEdit = false
-    private data class Colors(val palette: Palette, val start: Int, val end: Int?) {
+    private data class Colors(val palette: Palette, val start: Int, val end: Int?, val gradient: ResolvedGradient?) {
         val supportingText = palette.muted.takeIf {
             ColorUtils.calculateContrast(it, start) >= 4.5 &&
                 (end == null || ColorUtils.calculateContrast(it, end) >= 4.5)
@@ -47,10 +47,11 @@ internal class KeyboardPanelMenu(private val context: Context, private val selec
 
     private var colors: Colors? = null
 
-    fun setColors(palette: Palette, start: Int, end: Int?) {
+    fun setColors(palette: Palette, start: Int, end: Int?, gradient: ResolvedGradient? = null) {
         val current = colors
-        if (current != null && current.palette == palette && current.start == start && current.end == end) return
-        colors = Colors(palette, start, end)
+        if (current != null && current.palette == palette && current.start == start && current.end == end &&
+            current.gradient == gradient) return
+        colors = Colors(palette, start, end, gradient)
         dismiss()
     }
 
@@ -172,7 +173,7 @@ internal class KeyboardPanelMenu(private val context: Context, private val selec
         dismiss()
         val window = PopupWindow(content, width, height, true).apply {
             val radius = ProductTokens.Radius.Lg.value * density
-            setBackgroundDrawable(keyboardThemeBackground(colors.start, colors.end, radius))
+            setBackgroundDrawable(keyboardThemeBackground(colors.start, colors.end, radius, colors.gradient))
             elevation = ProductTokens.Spacing.Sm.value * density
             isOutsideTouchable = true
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED

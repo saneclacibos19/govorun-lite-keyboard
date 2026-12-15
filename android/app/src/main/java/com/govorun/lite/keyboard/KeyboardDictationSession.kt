@@ -67,6 +67,7 @@ internal class KeyboardDictationSession(
     private val render: (VoicePhase, String, Boolean, Boolean, Boolean) -> Unit,
     private val insert: suspend (Long, String, DictationInsertionKind, String?) -> Boolean,
     private val speech: (Boolean) -> Unit = {},
+    private val speechLevel: (Float) -> Unit = {},
     private val haptic: (KeyboardDictationHaptic) -> Unit,
     private val notice: (String) -> Unit,
 ) {
@@ -104,7 +105,7 @@ internal class KeyboardDictationSession(
     }
 
     fun start(editor: Long, target: EditorInfo, source: ParcelFileDescriptor?,
-              trigger: DictationTrigger, style: String?) {
+              trigger: DictationTrigger, style: String?, voiceLevels: Boolean = false) {
         if (active) {
             source?.close()
             return
@@ -131,7 +132,7 @@ internal class KeyboardDictationSession(
             else -> StylizationInputMode.AUTO
         }
         val session = KeyboardDictationCapture(editor, com.govorun.lite.stylization.DictationAppRules.target(context, target), mode, privateField,
-            StreamingVoiceMarker(VoiceMarkerPrefs.deliveryMarker(context)), styleEligible && source == null, explicitStyle)
+            StreamingVoiceMarker(VoiceMarkerPrefs.deliveryMarker(context)), styleEligible && source == null, explicitStyle, voiceLevels)
         if (!styleEligible || privateField || (source != null && !allowRecordedStyle) || style == DICTATION_STYLE_OFF) {
             session.transcript.markPlain()
         }
@@ -195,6 +196,9 @@ internal class KeyboardDictationSession(
             onSpeechActive = { active ->
                 if (current === session && capturing) { speechGrace.onSpeechActive(active); speech(active) }
             },
+            onVoiceLevel = if (session.voiceLevels) {
+                { level -> if (current === session && capturing) speechLevel(level) }
+            } else null,
             onRecognitionMetric = { speech, elapsed, success ->
                 if (session.streaming && success) session.streamingRecognitionMillis += elapsed
                 session.timing?.recognized()

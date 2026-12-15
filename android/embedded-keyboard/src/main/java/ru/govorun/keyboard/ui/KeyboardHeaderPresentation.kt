@@ -79,7 +79,14 @@ private fun KeyboardHeader.layoutCompactControls(top: Int, row: Int, vertical: B
     val cancel = if (vertical) cancelButton.top + cancelButton.height / 2f else cancelButton.left + cancelButton.width / 2f
     val origin = if (vertical) bird.view.top + bird.view.height / 2f else bird.view.left + bird.view.width / 2f
     recordingBar.setOrigin(origin, cancel, top + row / 2f)
-    recordingBar.setLightBounds(top, row, if (floating || canHideImeStrip) row / 2f else 0f, vertical = vertical)
+    val slot = length.toFloat() / slots
+    val free = when {
+        slots == 1 -> length - 8f * u
+        floating -> slot - 4f * u
+        else -> 2f * slot - minOf(48f * u, slot)
+    }.coerceAtLeast(0f)
+    recordingBar.setLightBounds(top, row, if (floating || canHideImeStrip) row / 2f else 0f, vertical = vertical,
+        equalizerWidth = free)
     if (dockedCompact) compactPanel.layout(top)
 }
 
@@ -95,25 +102,37 @@ internal fun KeyboardHeader.acceptsSwipeOrigin(x: Float, y: Float): Boolean =
 internal fun KeyboardHeader.overInlineAutofill(x: Float, y: Float) = inlineAutofill.visibility == VISIBLE &&
     x >= inlineAutofill.left && x < inlineAutofill.right && y >= inlineAutofill.top && y < inlineAutofill.bottom
 
+internal fun showRecordingWave(effect: RecordingEffect, phase: VoicePhase, compact: Boolean,
+                               canConfirm: Boolean, menuOpen: Boolean): Boolean = when (effect) {
+    RecordingEffect.OFF -> false
+    // The equalizer reads as a recording indicator: it starts with capture, not the connection wait.
+    // The tools menu covers the header, so the equalizer yields to it and returns when it closes.
+    RecordingEffect.EQUALIZER -> phase == VoicePhase.LISTENING && !menuOpen
+    else -> canConfirm || !compact && phase == VoicePhase.PROCESSING
+}
+
 internal fun KeyboardHeader.renderPanel(p: Palette,words: List<String>,status: String,phase: VoicePhase,blocked: Boolean,recovery: Boolean,compact: Boolean,alternateSpelling: String?=null,recommendation: String?=null,swipeWhileFinishing: Boolean=false, gestureAlternatives: List<String> = emptyList(), dictionaryWord: String? = null, showAddWord: Boolean = false) {
     if (compactPanel.mode(compact)) { buttonStyle = null; requestLayout(); (parent as? View)?.requestApplyInsets() }
-    val gradientEnd = keyboardTheme(context)?.gradientEnd(p.background)
+    val themeGradient = Appearance.themeGradient(context)
+    val gradientEnd = themeGradient?.end
     val prefs = Appearance.prefs(context)
     val toolbarTint = keyboardToolbarTint(p, prefs.getBoolean("borders", true))
     val panelColor = ColorUtils.compositeColors(toolbarTint, p.background)
     if (!compact && !floating) {
-        val toolbarColor = if (gradientEnd != null) toolbarTint else panelColor
+        val toolbarColor = if (themeGradient != null) toolbarTint else panelColor
         if ((background as? ColorDrawable)?.color != toolbarColor) setBackgroundColor(toolbarColor)
     }
     val geometryChanged = compactMode != compact || this.phase != phase || recovering != recovery
     val previousBirdSide = birdOnLeft
     voiceStatus = voiceAccessibilityStatus(this.phase, phase, status, voiceStatus)
     this.phase=phase;compactMode=compact;recovering=recovery
-    val haze = prefs.recordingHaze()
-    val showWave = haze != RecordingHaze.OFF && (canConfirm() || !compactMode && phase == VoicePhase.PROCESSING)
+    val effect = prefs.recordingEffect()
+    val accent = recordingAccent(Appearance.themeStyle(context), p)
+    val showWave = showRecordingWave(effect, phase, compactMode, canConfirm(), extraMenuOpen)
     val dock = p.copy(accent = panelColor, onAccent = p.text)
     val dockGradientEnd = gradientEnd?.let { ColorUtils.compositeColors(toolbarTint, it) }
-    panelMenu.setColors(p, panelColor, dockGradientEnd)
+    val dockGradient = themeGradient?.copy(start = panelColor, end = dockGradientEnd ?: themeGradient.end)
+    panelMenu.setColors(p, panelColor, dockGradientEnd, dockGradient)
     this.swipeWhileFinishing = !blocked && phase == VoicePhase.PROCESSING && swipeWhileFinishing
     voiceAvailable = !blocked && phase != VoicePhase.PROCESSING
     if (!canConfirm()) {
@@ -156,9 +175,9 @@ internal fun KeyboardHeader.renderPanel(p: Palette,words: List<String>,status: S
     }
     val surface = keyboardRecordingSurface(p.background, gradientEnd, captionInk, toolbarTint)
     val birdSurface = recordingBar.setLight(showWave,
-        KeyboardRecordingLight.Style(p.accent, surface, captionInk, compactInk, haze),
+        KeyboardRecordingLight.Style(accent, surface, captionInk, compactInk, effect),
         listening = phase == VoicePhase.LISTENING)
-    bird.render(phase, compactInk, birdSurface, p.accent.takeIf { haze != RecordingHaze.OFF },
+    bird.render(phase, compactInk, birdSurface, accent.takeIf { effect != RecordingEffect.OFF },
         automatic = !blocked && tools.displayedDictationStyling() == true)
     recordingBar.render(phase)
     bird.view.alpha = if (blocked) 0.38f else 1f
@@ -167,12 +186,12 @@ internal fun KeyboardHeader.renderPanel(p: Palette,words: List<String>,status: S
     updateVoiceControls()
     if (floating) {
         dictationButton.background = null
-        val style = dock to dockGradientEnd
+        val style = Triple(dock, dockGradientEnd, dockGradient)
         if (style != floatingPalette) {
-            background = keyboardThemeBackground(dock.accent, dockGradientEnd, DOCKED_COMPACT_HEIGHT_DP * u / 2)
+            background = keyboardThemeBackground(dock.accent, dockGradientEnd, DOCKED_COMPACT_HEIGHT_DP * u / 2, dockGradient)
             floatingPalette = style
         }
-    } else compactPanel.decorate(dock, dockGradientEnd)
+    } else compactPanel.decorate(dock, dockGradient)
     if (geometryChanged || previousBirdSide != birdOnLeft) requestLayout()
     invalidate()
 }

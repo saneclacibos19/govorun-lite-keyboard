@@ -75,6 +75,19 @@ class KeyboardSurface(context: Context, val action: (String) -> Unit,
         if (languageValue != null && value == languageValue) KeyGroup.LANGUAGE else ThemeOverrides.keyGroup(value)
     /** The theme window turns this on: a long press marks editable blocks, a tap picks one. */
     internal var editingEnabled = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) {
+                stopEditHold()
+                val hadSelection = editGroups.isNotEmpty() || editKey != null
+                editing = false
+                editGroups = emptySet()
+                editKey = null
+                if (hadSelection) onEditTarget?.invoke(emptySet(), null)
+                invalidate()
+            }
+        }
     internal var editing = false
         private set
     /** Every block the user picked; one tap adds a block, so several blocks (up to all) can share one edit. */
@@ -88,11 +101,27 @@ class KeyboardSurface(context: Context, val action: (String) -> Unit,
     internal fun setThemePreview(palette: Palette, contours: Boolean, radius: Float? = null, theme: UserTheme? = null) {
         if (themePreview?.first == palette && themePreview?.second == contours &&
             themePreviewRadius == radius && themeUser == theme) return
+        // Another theme in the same preview view drops the blocks picked in the previous one.
+        val switchedTheme = themeUser?.id != theme?.id || (themeUser == null) != (theme == null)
         themePreview = palette to contours
         themePreviewRadius = radius
         themeUser = theme
         themeStyle = theme?.overrides
+        if (switchedTheme) {
+            stopEditHold()
+            val hadSelection = editGroups.isNotEmpty() || editKey != null
+            editGroups = emptySet()
+            editKey = null
+            editing = false
+            if (hadSelection) onEditTarget?.invoke(emptySet(), null)
+        }
         invalidate()
+    }
+
+    private fun stopEditHold() {
+        editHold?.let(handler::removeCallbacks)
+        editHold = null
+        editHeld = false
     }
 
     var russian = true
@@ -450,9 +479,7 @@ class KeyboardSurface(context: Context, val action: (String) -> Unit,
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
-                editHold?.let(handler::removeCallbacks)
-                editHold = null
-                editHeld = false
+                stopEditHold()
                 return true
             }
         }

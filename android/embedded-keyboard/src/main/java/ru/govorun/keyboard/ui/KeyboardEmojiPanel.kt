@@ -199,7 +199,7 @@ internal class KeyboardEmojiPanel(private val context: Context) {
     }
 
     fun draw(canvas: Canvas, p: Palette, down: KeyArea?) {
-        val gradient = keyboardTheme(context)?.gradientEnd(p.background) != null
+        val gradient = Appearance.themeGradient(context) != null
         if (!gradient) {
             paint.color = p.background
             canvas.drawRect(0f, 0f, tabStrip.width(), controls.firstOrNull()?.face?.bottom ?: 0f, paint)

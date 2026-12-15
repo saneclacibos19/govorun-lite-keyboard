@@ -21,12 +21,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.product.ui.ProductTokens
 import ru.govorun.keyboard.Appearance
+import ru.govorun.keyboard.DynamicColorRole
 import ru.govorun.keyboard.KeyboardSurface
 
 @Composable
-internal fun KeyboardAppearancePreview(mode: String, color: String, borders: Boolean, height: Int, font: Int, weight: Int) {
+internal fun KeyboardAppearancePreview(mode: String, color: String, borders: Boolean, height: Int, font: Int, weight: Int,
+    dynamicRole: DynamicColorRole) {
     val context = LocalContext.current
-    val palette = Appearance.palette(context, mode, color)
+    val resolution = Appearance.resolveTheme(context, mode, color, dynamicRole)
+    val palette = resolution.palette
     val russian = Appearance.prefs(context).getString("language", "ru") != "en"
     val fontScale = LocalConfiguration.current.fontScale
     val dimensions = listOf(height, font, weight, fontScale)
@@ -43,7 +46,7 @@ internal fun KeyboardAppearancePreview(mode: String, color: String, borders: Boo
                 }
             },
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(themeBrush(color, palette))
+                .background(themeBrush(resolution))
                 .semantics { contentDescription = "Предпросмотр клавиатуры" },
             update = { keyboard ->
                 keyboard.setThemePreview(palette, borders, keyboardRadius(context),

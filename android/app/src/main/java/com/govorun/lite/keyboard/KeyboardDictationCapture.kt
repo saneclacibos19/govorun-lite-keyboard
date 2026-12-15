@@ -15,6 +15,7 @@ internal class KeyboardDictationCapture(
     val marker: StreamingVoiceMarker,
     val styleEligible: Boolean,
     var style: String?,
+    val voiceLevels: Boolean = false,
 ) {
     val streaming = mode == StylizationInputMode.AUTO
     val canChangeStyle get() = styleEligible && !streaming

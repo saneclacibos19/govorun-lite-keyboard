@@ -13,4 +13,11 @@ class BackgroundListeningTest {
         assertFalse(keepsRecordingInBackground(backgroundListening = false, capturing = true))
         assertTrue(keepsRecordingInBackground(backgroundListening = true, capturing = true))
     }
+
+    @Test
+    fun aStartingRecordingIsKeptOnlyWhenBackgroundListeningIsOn() {
+        assertTrue(keepsRecordingInBackground(backgroundListening = true, capturing = false, connecting = true))
+        assertFalse(keepsRecordingInBackground(backgroundListening = false, capturing = false, connecting = true))
+        assertFalse(keepsRecordingInBackground(backgroundListening = true, capturing = false, connecting = false))
+    }
 }

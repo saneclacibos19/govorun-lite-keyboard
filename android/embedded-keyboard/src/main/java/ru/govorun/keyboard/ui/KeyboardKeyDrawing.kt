@@ -22,10 +22,11 @@ internal fun KeyboardSurface.drawKeyboardKeys(canvas: Canvas) {
         drawEmojiDrag(canvas, palette)
         return
         }
-    val p = themePreview?.first ?: Appearance.palette(context)
+    val resolved = if (themePreview == null) Appearance.resolveTheme(context) else null
+    val p = themePreview?.first ?: resolved!!.palette
     // A preview of a built-in theme shows the palette alone, never the overrides of the active theme.
     val style = themeStyle ?: Appearance.themeStyle(context)?.takeIf { themePreview == null } ?: ThemeOverrides.EMPTY
-    if (themePreview == null && keyboardTheme(context)?.gradientEnd(p.background) == null) {
+    if (themePreview == null && resolved?.gradient == null) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint.apply { color = p.background })
     }
     val prefs = Appearance.prefs(context)

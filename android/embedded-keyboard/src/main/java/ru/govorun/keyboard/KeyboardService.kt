@@ -105,7 +105,7 @@ class KeyboardService : InputMethodService(), KeyboardVoiceEditor {
         if (key == INLINE_AUTOFILL && !prefs.getBoolean(INLINE_AUTOFILL, false)) clearInlineAutofill()
         if (key == ADAPTIVE_KEYBOARD) main.post { refreshKeyboardSettings() }
         if(key in listOf("mode","color","numbers","borders",KeyboardPreferences.HEIGHT,"language",KeyboardPreferences.FONT,
-                EMOJI_KEY_IN_LETTERS,LANGUAGE_KEY_MODE,LANGUAGE_KEY_SYMBOL,FLOATING_LANDSCAPE_DOCK)) {
+                EMOJI_KEY_IN_LETTERS,LANGUAGE_KEY_MODE,LANGUAGE_KEY_SYMBOL,FLOATING_LANDSCAPE_DOCK,DYNAMIC_COLOR_ROLE)) {
             main.removeCallbacks(reloadAppearance);main.post(reloadAppearance)
         }
         if (key in listOf(KeyboardPreferences.DIGIT_HINTS, KeyboardPreferences.SYMBOL_HINTS,
@@ -264,7 +264,7 @@ class KeyboardService : InputMethodService(), KeyboardVoiceEditor {
 
     /** Leaving the window or the field keeps a running capture only with background listening on. */
     private fun stopVoiceWhenNotBackground() {
-        if (!keepsRecordingInBackground(Appearance.backgroundListening(this), voice.capturing)) voice.stop()
+        if (!keepsRecordingInBackground(voice.backgroundListening, voice.capturing, voice.phase == VoicePhase.CONNECTING)) voice.stop()
     }
 
     internal fun scheduleSwipePreparation() {
@@ -395,6 +395,10 @@ class KeyboardService : InputMethodService(), KeyboardVoiceEditor {
         if (::header.isInitialized) header.recordingBar.setSpeechActive(active)
     }
 
+    override fun updateVoiceSpeechLevel(level: Float) {
+        if (::header.isInitialized) header.recordingBar.setSpeechLevel(level)
+    }
+
     override fun showDictationNotice(message: String) {
         if (::header.isInitialized && header.isShown) header.showNotice(message)
     }
@@ -506,6 +510,6 @@ class KeyboardService : InputMethodService(), KeyboardVoiceEditor {
     internal val rootInitialized get() = ::root.isInitialized
 }
 
-/** Only a running capture with the setting on survives the window; nothing else keeps recording. */
-internal fun keepsRecordingInBackground(backgroundListening: Boolean, capturing: Boolean) =
-    backgroundListening && capturing
+/** Only a starting or running capture with the setting on survives the window; nothing else keeps recording. */
+internal fun keepsRecordingInBackground(backgroundListening: Boolean, capturing: Boolean, connecting: Boolean = false) =
+    backgroundListening && (capturing || connecting)

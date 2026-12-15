@@ -15,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,8 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.CaretDown
 import com.adamglin.phosphoricons.regular.CaretRight
 import com.adamglin.phosphoricons.regular.Check
 import com.product.ui.ProductAlertDialog
@@ -57,6 +66,7 @@ import com.product.ui.ProductChoiceSheet
 import com.product.ui.ProductModalSheet
 import com.product.ui.ProductTokens
 import com.product.ui.SettingsCells
+import com.product.ui.SettingsSection
 import com.product.ui.SettingsSliderRow
 import com.product.ui.SettingsSwitchRow
 import kotlin.math.roundToInt
@@ -70,9 +80,14 @@ import ru.govorun.keyboard.editor.resize
 
 private const val SYSTEM_COLOR = "dynamic"
 private val themeModes = listOf("system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная")
-private val solidThemes = listOf(KeyboardStarterTheme.GRAPHITE, KeyboardStarterTheme.MINT, KeyboardStarterTheme.AZURE,
-    KeyboardStarterTheme.PEONY, KeyboardStarterTheme.CASHMERE).map { it.id }
-private val gradientThemes = listOf(KeyboardStarterTheme.IRIS.id, KeyboardStarterTheme.LAGOON.id)
+internal val solidThemes = listOf(KeyboardStarterTheme.GRAPHITE, KeyboardStarterTheme.MINT, KeyboardStarterTheme.AZURE,
+    KeyboardStarterTheme.PEONY, KeyboardStarterTheme.CASHMERE, KeyboardStarterTheme.FOREST,
+    KeyboardStarterTheme.OCEAN, KeyboardStarterTheme.CHERRY, KeyboardStarterTheme.LAVENDER,
+    KeyboardStarterTheme.SUNSET, KeyboardStarterTheme.HONEY, KeyboardStarterTheme.CORAL,
+    KeyboardStarterTheme.TURQUOISE).map { it.id }
+internal val gradientThemes = listOf(KeyboardStarterTheme.IRIS.id, KeyboardStarterTheme.LAGOON.id,
+    KeyboardStarterTheme.DUSK.id, KeyboardStarterTheme.AMETHYST.id, KeyboardStarterTheme.FLAME.id,
+    KeyboardStarterTheme.AURORA.id)
 private val otherThemes = mapOf("porcelain" to "Фарфор", "rose" to "Розовый", "green" to "Зелёный",
     "blue" to "Синий", "plum" to "Сливовый")
 /** Font providers report a font either as font/ttf or as a plain binary file. */
@@ -111,14 +126,16 @@ internal fun KeyboardThemePicker(
     mode: String,
     currentTheme: String,
     contours: Boolean,
-    haze: RecordingHaze,
+    effect: RecordingEffect,
     birdOnLeft: Boolean,
+    dynamicRole: DynamicColorRole,
     save: (SharedPreferences.Editor.() -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     var previewTheme by rememberSaveable { mutableStateOf<String?>(null) }
     var previewContours by rememberSaveable { mutableStateOf(contours) }
-    var previewHaze by rememberSaveable { mutableStateOf(haze) }
+    var previewEffect by rememberSaveable { mutableStateOf(effect) }
+    var previewRole by rememberSaveable { mutableStateOf(dynamicRole) }
     // The radius is one setting for the whole keyboard, so it opens on the appearance value.
     var previewRadius by rememberSaveable { mutableFloatStateOf(keyboardRadius(context)) }
     var showOtherColors by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +152,8 @@ internal fun KeyboardThemePicker(
     val selectedTheme = currentTheme.ifEmpty { SYSTEM_COLOR }
     val open: (String) -> Unit = {
         previewContours = contours
-        previewHaze = haze
+        previewEffect = effect
+        previewRole = dynamicRole
         previewRadius = keyboardRadius(context)
         editTarget = null
         previewTheme = it
@@ -176,6 +194,7 @@ internal fun KeyboardThemePicker(
     fun cancelSheet() {
         val dropped = createdId
         createdId = null
+        previewRole = dynamicRole
         editTarget = null
         if (dropped != null) {
             userThemes = store.remove(dropped)
@@ -196,25 +215,26 @@ internal fun KeyboardThemePicker(
     }
     Column(verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
         ThemeHeading("Система")
-        ThemeTile(SYSTEM_COLOR, mode, selectedTheme, Modifier.fillMaxWidth(), wide = true, open = open)
+        ThemeTile(SYSTEM_COLOR, mode, selectedTheme, Modifier.fillMaxWidth(), wide = true, open = open,
+            dynamicRole = dynamicRole)
     }
     Column(verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
         ThemeHeading("Цвета")
         val visibleOthers = if (showOtherColors) otherThemes.keys.toList()
             else listOf(selectedTheme).filter { it in otherThemes }
-        ThemeTiles(solidThemes + visibleOthers, mode, selectedTheme, open)
+        ThemeTiles(solidThemes + visibleOthers, mode, selectedTheme, dynamicRole, open)
         TextButton(onClick = { showOtherColors = !showOtherColors }) {
             Text(if (showOtherColors) "Основные цвета" else "Ещё цвета")
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
         ThemeHeading("Градиенты")
-        ThemeTiles(gradientThemes, mode, selectedTheme, open)
+        ThemeTiles(gradientThemes, mode, selectedTheme, dynamicRole, open)
     }
     Column(verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
         if (userThemes.isNotEmpty()) {
             ThemeHeading("Свои темы")
-            ThemeTiles(userThemes.map { USER_THEME_PREFIX + it.id }, mode, selectedTheme, open) { id ->
+            ThemeTiles(userThemes.map { USER_THEME_PREFIX + it.id }, mode, selectedTheme, dynamicRole, open) { id ->
                 userThemes.firstOrNull { USER_THEME_PREFIX + it.id == id }?.let { menuTheme = it }
             }
         }
@@ -232,7 +252,8 @@ internal fun KeyboardThemePicker(
                 when (action) {
                     ThemeAction.EDIT -> {
                         previewContours = contours
-                        previewHaze = haze
+                        previewEffect = effect
+                        previewRole = dynamicRole
                         previewRadius = keyboardRadius(context)
                         editTarget = null
                         previewTheme = USER_THEME_PREFIX + theme.id
@@ -285,6 +306,15 @@ internal fun KeyboardThemePicker(
         )
     }
     previewTheme?.let { theme ->
+        fun forkTheme() {
+            val id = "t" + System.currentTimeMillis().toString(36)
+            val forked = UserTheme(id = id, name = "${keyboardThemeName(context, theme)} копия".take(UserTheme.MAX_NAME),
+                base = Appearance.baseTheme(context, theme))
+            rememberCreated(id)
+            userThemes = store.upsert(forked)
+            save { putString("color", USER_THEME_PREFIX + id) }
+            previewTheme = USER_THEME_PREFIX + id
+        }
         ProductModalSheet(onDismissRequest = ::cancelSheet) {
             // The window keeps the height it opened with: the panel that appears below is reached by
             // scrolling, so nothing jumps while blocks are being picked.
@@ -297,12 +327,16 @@ internal fun KeyboardThemePicker(
                     .verticalScroll(rememberScrollState())
                     .padding(start = ProductTokens.Spacing.Section, end = ProductTokens.Spacing.Section,
                         bottom = ProductTokens.Spacing.Screen),
-                verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg),
+                verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Xl),
             ) {
                 val stored = if (theme.startsWith(USER_THEME_PREFIX)) store.find(theme.removePrefix(USER_THEME_PREFIX)) else null
                 var draft by remember(theme) { mutableStateOf(stored) }
                 // Bumped whenever a block is reset, so the panel reopens the sliders on the new values.
                 var styleRevision by remember(theme) { mutableIntStateOf(0) }
+                var backgroundRevision by remember(theme) { mutableIntStateOf(0) }
+                var toneRevision by remember(theme) { mutableIntStateOf(0) }
+                // Everything but the global recolour and the preview sits behind this, closed by default.
+                var advanced by remember(theme) { mutableStateOf(false) }
                 var fontDialog by remember(theme) { mutableStateOf(false) }
                 val fontScope = rememberCoroutineScope()
                 val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -319,8 +353,12 @@ internal fun KeyboardThemePicker(
                         else Toast.makeText(context, "Не удалось загрузить шрифт", Toast.LENGTH_SHORT).show()
                     }
                 }
-                val palette = Appearance.palette(context, mode, theme)
-                val appearanceName = keyboardThemeName(context, theme)
+                val resolution = Appearance.resolveTheme(context, mode, theme, previewRole, draft)
+                val palette = resolution.palette
+                val baseId = draft?.base ?: Appearance.baseTheme(context, theme)
+                val basePalette = Appearance.basePalette(context, mode, baseId, previewRole)
+                val baseGradient = Appearance.themeGradient(context, mode, baseId, previewRole)
+                val picked = editTarget
                 Row(Modifier.fillMaxWidth().clickable(enabled = stored != null, role = Role.Button) {
                     nameDraft = stored?.name.orEmpty()
                     renaming = theme
@@ -333,13 +371,12 @@ internal fun KeyboardThemePicker(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                KeyboardThemePreview(theme, mode, previewContours, previewRadius, birdOnLeft, previewHaze,
-                    draft ?: Appearance.userTheme(context, theme),
+                KeyboardThemePreview(theme, mode, previewContours, previewRadius, birdOnLeft, previewEffect,
+                    previewRole, draft ?: Appearance.userTheme(context, theme),
                     editing = draft != null,
                     onTarget = { groups, key -> editTarget = ThemeTarget(groups, key) })
                 // Plates, recording glow, font and corners. The radius edits the picked block while one
                 // is picked, so a value set for the Space never leaks to the next block.
-                val picked = editTarget
                 // Pill keys (Enter, «АБВ») draw a full-height radius, so the slider must show that,
                 // not the keyboard-wide value, or a rounded key would claim to be 6 dp.
                 val pillPicked = picked?.key in setOf("↵", "АБВ") || picked?.groups?.contains(KeyGroup.ENTER) == true
@@ -348,17 +385,17 @@ internal fun KeyboardThemePicker(
                 val fontRow = draft != null
                 val fontLabel = KeyboardThemeFonts.preset(draft?.fontId)?.title
                     ?: if (draft?.fontId == null) "Системный" else "Свой шрифт"
-                SettingsCells(if (fontRow) 4 else 3) { row ->
+                SettingsCells(if (fontRow) 4 else 3, "Форма и эффекты") { row ->
                     when {
                         row == 0 -> SettingsSwitchRow("Контуры клавиш", checked = previewContours,
                             onCheckedChange = { previewContours = it })
                         row == 1 -> SettingsSliderRow(
-                            title = "Дымка при записи",
-                            valueText = previewHaze.label,
-                            value = previewHaze.ordinal.toFloat(),
-                            range = 0f..RecordingHaze.entries.lastIndex.toFloat(),
-                            steps = RecordingHaze.entries.size - 2,
-                            onValueChange = { previewHaze = RecordingHaze.entries[it.roundToInt()] },
+                            title = "Эффект при записи",
+                            valueText = previewEffect.label,
+                            value = previewEffect.ordinal.toFloat(),
+                            range = 0f..RecordingEffect.entries.lastIndex.toFloat(),
+                            steps = RecordingEffect.entries.size - 2,
+                            onValueChange = { previewEffect = RecordingEffect.entries[it.roundToInt()] },
                         )
                         // The font only exists in a user theme, so it follows the draft.
                         fontRow && row == 2 -> FontRow(fontLabel) { fontDialog = true }
@@ -378,6 +415,92 @@ internal fun KeyboardThemePicker(
                         }
                     }
                 }
+                if (baseUsesDynamicColor(baseId)) DynamicColorSection(mode, previewRole) { previewRole = it }
+                // The one control shown by default: a global shift for every base palette colour.
+                draft?.let { current ->
+                    ThemeToneSection(
+                        baseBackground = basePalette.background,
+                        tone = current.tone,
+                        resetKey = Triple(baseId, basePalette.background, toneRevision),
+                    ) { tone ->
+                        if (tone == null) toneRevision++
+                        draft = draft?.copy(tone = tone)
+                    }
+                }
+                if (draft == null) {
+                    Text("Изменение встроенной темы сохранится как своя тема.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(
+                        onClick = { forkTheme() },
+                        // The stored limit is shared with «Создать тему», so this path stops at it too.
+                        enabled = userThemes.size < UserTheme.MAX_THEMES,
+                        modifier = Modifier.padding(start = ProductTokens.Settings.RowInset),
+                    ) { Text("Создать свою копию") }
+                }
+                SettingsSection {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = ProductTokens.Settings.Row)
+                            .clickable(role = Role.Button) { advanced = !advanced }
+                            .padding(horizontal = ProductTokens.Settings.RowInset, vertical = ProductTokens.Spacing.Xl),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Дополнительно", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Icon(
+                            if (advanced) PhosphorIcons.Regular.CaretDown else PhosphorIcons.Regular.CaretRight,
+                            contentDescription = if (advanced) "Свернуть" else "Развернуть",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (advanced) {
+                    draft?.let { current ->
+                        val tonedBaseBackground = current.tone?.applyTo(basePalette.background) ?: basePalette.background
+                        ThemeBackgroundSection(
+                            background = current.background,
+                            reference = tonedBaseBackground,
+                            resetKey = Triple(baseId, current.tone, backgroundRevision),
+                            onChange = { color ->
+                                if (color == null) backgroundRevision++
+                                draft = draft?.copy(background = color)
+                            },
+                        )
+                        ThemeGradientEditor(
+                            gradient = current.gradient ?: ThemeGradient(),
+                            enabled = resolution.gradient != null,
+                            startColor = palette.background,
+                            endColor = resolution.gradient?.end ?: palette.background,
+                            resetKey = Triple(baseId, current.tone, current.background),
+                            onEnabledChange = { on ->
+                                draft?.let { latest ->
+                                    draft = if (on) {
+                                        var next = latest.copy(suppressGradient = false)
+                                        if (next.gradient == null && baseGradient == null) next = next.copy(gradient = ThemeGradient())
+                                        next
+                                    } else latest.copy(suppressGradient = true)
+                                }
+                            },
+                            onChange = { updated -> draft = draft?.copy(gradient = updated, suppressGradient = false) },
+                        )
+                        if (picked != null && (picked.key != null || picked.groups.isNotEmpty())) {
+                            ThemeStylePanel(
+                                target = picked,
+                                overrides = draft?.overrides ?: ThemeOverrides.EMPTY,
+                                palette = palette,
+                                revision = styleRevision,
+                            ) { overrides -> draft = draft?.copy(overrides = overrides) }
+                        } else {
+                            SettingsSection("Клавиши") {
+                                Text("Коснитесь блока или клавиши на предпросмотре, чтобы изменить её цвет и форму.",
+                                    modifier = Modifier.padding(horizontal = ProductTokens.Settings.RowInset,
+                                        vertical = ProductTokens.Spacing.Lg),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 if (fontDialog && draft != null) {
                     FontDialog(fontId = draft?.fontId,
                         onPick = { fontId ->
@@ -389,32 +512,6 @@ internal fun KeyboardThemePicker(
                             fontPicker.launch(FONT_TYPES)
                         },
                         onDismiss = { fontDialog = false })
-                }
-                if (draft != null && picked != null && (picked.key != null || picked.groups.isNotEmpty())) {
-                    ThemeStylePanel(
-                        target = picked,
-                        overrides = draft?.overrides ?: ThemeOverrides.EMPTY,
-                        palette = palette,
-                        revision = styleRevision,
-                    ) { overrides -> draft = draft?.copy(overrides = overrides) }
-                } else if (draft == null) {
-                    Text("Изменение встроенной темы сохранится как своя тема.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(
-                        onClick = {
-                            val id = "t" + System.currentTimeMillis().toString(36)
-                            val forked = UserTheme(id = id, name = "$appearanceName копия".take(UserTheme.MAX_NAME),
-                                base = Appearance.baseTheme(context, theme))
-                            rememberCreated(id)
-                            userThemes = store.upsert(forked)
-                            save { putString("color", USER_THEME_PREFIX + id) }
-                            previewTheme = USER_THEME_PREFIX + id
-                        },
-                        // The stored limit is shared with «Создать тему», so this path stops at it too.
-                        enabled = userThemes.size < UserTheme.MAX_THEMES,
-                        modifier = Modifier.padding(start = ProductTokens.Settings.RowInset),
-                    ) { Text("Создать свою копию") }
                 }
                 // Three equal buttons: leave, drop the block's own style, keep the theme.
                 val resetLabel = if (picked?.key != null) "Сбросить" else "Сбросить блок"
@@ -447,7 +544,8 @@ internal fun KeyboardThemePicker(
                                 putString("color", theme)
                                 putBoolean("borders", previewContours)
                                 putFloat("radius", previewRadius)
-                                setRecordingHaze(previewHaze)
+                                putString(DYNAMIC_COLOR_ROLE, previewRole.key)
+                                setRecordingEffect(previewEffect)
                             }
                             refreshKeyboard()
                             closeSheet()
@@ -463,6 +561,70 @@ internal fun KeyboardThemePicker(
 
 private enum class ThemeAction(val label: String) {
     EDIT("Изменить"), DUPLICATE("Дублировать"), DELETE("Удалить"),
+}
+
+/**
+ * The three system accent families, folded under one row: the label opens the circles, which show
+ * the real colours in the current mode and a selected border.
+ */
+@Composable
+private fun DynamicColorSection(mode: String, current: DynamicColorRole, onSelect: (DynamicColorRole) -> Unit) {
+    val context = LocalContext.current
+    val dark = Appearance.isDark(context, mode)
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = ProductTokens.Settings.Row)
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .padding(horizontal = ProductTokens.Spacing.Lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Динамический цвет",
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(if (expanded) PhosphorIcons.Regular.CaretDown else PhosphorIcons.Regular.CaretRight,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (expanded) SettingsSection {
+            Row(
+                Modifier.fillMaxWidth().padding(start = ProductTokens.Settings.RowInset,
+                    end = ProductTokens.Settings.RowInset, top = ProductTokens.Spacing.Xl,
+                    bottom = ProductTokens.Spacing.Xl),
+                horizontalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg),
+            ) {
+                DynamicColorRole.entries.forEach { role ->
+                    val picked = role == current
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                            .selectable(selected = picked, role = Role.RadioButton) { onSelect(role) }
+                            .semantics { contentDescription = role.label; selected = picked }
+                            .padding(vertical = ProductTokens.Spacing.Sm),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Md),
+                    ) {
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape)
+                                .background(Color(Appearance.dynamicAccent(context, role, dark)))
+                                .border(if (picked) 2.dp else 1.dp,
+                                    if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (picked) Icon(PhosphorIcons.Regular.Check, null, Modifier.size(16.dp),
+                                tint = Color(Appearance.dynamicOnAccent(context, role)))
+                        }
+                        Text(role.label, style = MaterialTheme.typography.labelMedium,
+                            color = if (picked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A settings row in the shape of a slider: name on the left, the current font and a chevron on the right. */
@@ -543,13 +705,13 @@ private fun ThemeHeading(text: String) {
 }
 
 @Composable
-private fun ThemeTiles(themes: List<String>, mode: String, selectedTheme: String, open: (String) -> Unit,
-    onLongPress: ((String) -> Unit)? = null) {
+private fun ThemeTiles(themes: List<String>, mode: String, selectedTheme: String, dynamicRole: DynamicColorRole,
+    open: (String) -> Unit, onLongPress: ((String) -> Unit)? = null) {
     themes.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { id ->
                 ThemeTile(id, mode, selectedTheme, Modifier.weight(1f), wide = false, open = open,
-                    onLongPress = onLongPress?.let { press -> { press(id) } })
+                    dynamicRole = dynamicRole, onLongPress = onLongPress?.let { press -> { press(id) } })
             }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -559,9 +721,10 @@ private fun ThemeTiles(themes: List<String>, mode: String, selectedTheme: String
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ThemeTile(id: String, mode: String, selectedTheme: String, modifier: Modifier, wide: Boolean,
-    open: (String) -> Unit, onLongPress: (() -> Unit)? = null) {
+    open: (String) -> Unit, dynamicRole: DynamicColorRole, onLongPress: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val palette = Appearance.palette(context, mode, id)
+    val resolution = Appearance.resolveTheme(context, mode, id, dynamicRole)
+    val palette = resolution.palette
     // A theme of the user draws its own colours, so the miniature is the theme and not its base.
     val overrides = Appearance.userTheme(context, id)?.overrides
     val active = selectedTheme == id
@@ -572,12 +735,12 @@ private fun ThemeTile(id: String, mode: String, selectedTheme: String, modifier:
     if (wide) {
         Row(tappable.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ThemeSwatch(id, palette, overrides, active, Modifier.width(66.dp).aspectRatio(1.5f))
+            ThemeSwatch(resolution, overrides, active, Modifier.width(66.dp).aspectRatio(1.5f))
             Text(name, style = MaterialTheme.typography.bodyMedium)
         }
     } else {
         Column(tappable) {
-            ThemeSwatch(id, palette, overrides, active, Modifier.fillMaxWidth().aspectRatio(1.5f))
+            ThemeSwatch(resolution, overrides, active, Modifier.fillMaxWidth().aspectRatio(1.5f))
             Text(name, Modifier.padding(start = 2.dp, top = 5.dp, bottom = 3.dp),
                 style = MaterialTheme.typography.labelMedium)
         }
@@ -585,7 +748,8 @@ private fun ThemeTile(id: String, mode: String, selectedTheme: String, modifier:
 }
 
 @Composable
-private fun ThemeSwatch(id: String, palette: Palette, overrides: ThemeOverrides?, active: Boolean, modifier: Modifier) {
+private fun ThemeSwatch(resolution: ResolvedTheme, overrides: ThemeOverrides?, active: Boolean, modifier: Modifier) {
+    val palette = resolution.palette
     val shape = MaterialTheme.shapes.medium
     val colors = MaterialTheme.colorScheme
     // The bars go through the very resolver the keyboard draws with, so an edited theme looks edited.
@@ -593,7 +757,7 @@ private fun ThemeSwatch(id: String, palette: Palette, overrides: ThemeOverrides?
     val letters = style.background("а", palette.key)
     val special = style.background(",", palette.special)
     val accent = style.background("↵", palette.accent)
-    Box(modifier.background(themeBrush(id, palette), shape)
+    Box(modifier.background(themeBrush(resolution), shape)
         .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)) {
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 9.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -616,58 +780,83 @@ private fun ThemeSwatch(id: String, palette: Palette, overrides: ThemeOverrides?
     }
 }
 
-internal fun themeBrush(id: String, palette: Palette): Brush {
-    val start = Color(palette.background)
-    val end = KeyboardStarterTheme.find(id)?.gradientEnd(palette.background)
-    return if (end == null) androidx.compose.ui.graphics.SolidColor(start)
-    else Brush.linearGradient(listOf(start, Color(end)))
+private class ThemeGradientBrush(private val gradient: ResolvedGradient) : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val width = size.width
+        val height = size.height
+        val colors = listOf(Color(gradient.start), Color(gradient.end))
+        return when (gradient.kind) {
+            GradientKind.LINEAR -> {
+                val line = linearGradientPoints(gradient.angle, width, height)
+                LinearGradientShader(Offset(line[0], line[1]), Offset(line[2], line[3]), colors)
+            }
+            GradientKind.RADIAL -> RadialGradientShader(
+                Offset(gradient.centerX.coerceIn(0f, 1f) * width, gradient.centerY.coerceIn(0f, 1f) * height),
+                radialGradientRadius(gradient.centerX, gradient.centerY, width, height).coerceAtLeast(0.0001f),
+                colors,
+            )
+        }
+    }
+
+    override fun equals(other: Any?) = other is ThemeGradientBrush && other.gradient == gradient
+    override fun hashCode() = gradient.hashCode()
+}
+
+/** Same geometry as [KeyboardGradientDrawable], usable at any composable size. */
+internal fun themeBrush(resolution: ResolvedTheme): Brush {
+    val gradient = resolution.gradient ?: return SolidColor(Color(resolution.palette.background))
+    return ThemeGradientBrush(gradient)
 }
 
 @Composable
 private fun KeyboardThemePreview(id: String, mode: String, contours: Boolean, radius: Float, birdOnLeft: Boolean,
-    haze: RecordingHaze,
+    effect: RecordingEffect, dynamicRole: DynamicColorRole,
     theme: UserTheme? = null, editing: Boolean = false,
     onTarget: ((Set<KeyGroup>, String?) -> Unit)? = null) {
     val context = LocalContext.current
-    val palette = Appearance.palette(context, mode, id)
+    val resolution = Appearance.resolveTheme(context, mode, id, dynamicRole, theme)
+    val palette = resolution.palette
+    val accent = recordingAccent(theme?.overrides, palette)
     val russian = Appearance.prefs(context).getString("language", "ru") != "en"
     val description = if (russian) "Предпросмотр русской раскладки" else "Предпросмотр английской раскладки"
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(themeBrush(id, palette))
+    Column(Modifier.fillMaxWidth().clip(shape).background(themeBrush(resolution))
         .semantics { contentDescription = description }) {
-        ThemeRecordingPreview(id, palette, contours, birdOnLeft, haze)
+        ThemeRecordingPreview(resolution, accent, contours, birdOnLeft, effect)
         AndroidView(
             factory = {
                 KeyboardSurface(it, action = {}, swipe = {}, cursor = {}, startDeleteRepeat = { null }).apply {
                     isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     this.russian = russian
-                    editingEnabled = editing
+                    // The preview's own palette from the first frame, not the active theme's gray.
+                    setThemePreview(palette, contours, radius, theme)
                     this.onEditTarget = onTarget
+                    editingEnabled = editing
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             update = { keyboard ->
                 keyboard.setThemePreview(palette, contours, radius, theme)
-                keyboard.editingEnabled = editing
                 keyboard.onEditTarget = onTarget
+                keyboard.editingEnabled = editing
             },
         )
     }
 }
 
 @Composable
-private fun ThemeRecordingPreview(id: String, palette: Palette, contours: Boolean, birdOnLeft: Boolean, haze: RecordingHaze) {
+private fun ThemeRecordingPreview(resolution: ResolvedTheme, accent: Int, contours: Boolean, birdOnLeft: Boolean,
+    effect: RecordingEffect) {
     val context = LocalContext.current
+    val palette = resolution.palette
     val bird = remember(context) { (context.applicationContext as EmbeddedVoiceProvider).createBird(context) }
-    val accent = palette.accent
     val tint = keyboardToolbarTint(palette, contours)
-    val surface = keyboardRecordingSurface(palette.background,
-        KeyboardStarterTheme.find(id)?.gradientEnd(palette.background), palette.text, tint)
-    var replay by remember(id) { mutableIntStateOf(0) }
-    val lightAlpha = remember(id, contours) { Animatable(1f) }
-    var sampleSpeech by remember(id, contours) { mutableStateOf(false) }
-    LaunchedEffect(lightAlpha, haze, replay) {
+    val surface = keyboardRecordingSurface(palette.background, resolution.gradient?.end, palette.text, tint)
+    var replay by remember(palette) { mutableIntStateOf(0) }
+    val lightAlpha = remember(palette, contours) { Animatable(1f) }
+    var sampleSpeech by remember(palette, contours) { mutableStateOf(false) }
+    LaunchedEffect(lightAlpha, effect, accent, replay) {
         lightAlpha.snapTo(1f)
         sampleSpeech = false
         delay(750)
@@ -697,11 +886,12 @@ private fun ThemeRecordingPreview(id: String, palette: Palette, contours: Boolea
                 place(bar)
                 val visible = lightAlpha.value > 0f
                 val phase = if (visible) VoicePhase.LISTENING else VoicePhase.READY
-                val backdrop = bar.setLight(visible && haze != RecordingHaze.OFF,
-                    KeyboardRecordingLight.Style(accent, surface, palette.text, palette.muted, haze))
+                val backdrop = bar.setLight(visible && effect != RecordingEffect.OFF,
+                    KeyboardRecordingLight.Style(accent, surface, palette.text, palette.muted, effect))
                 bar.setSpeechActive(sampleSpeech)
+                bar.setSpeechLevel(if (sampleSpeech) .9f else 0f)
                 bar.render(phase)
-                bird.render(phase, palette.muted, backdrop, accent.takeIf { haze != RecordingHaze.OFF })
+                bird.render(phase, palette.muted, backdrop, accent.takeIf { effect != RecordingEffect.OFF })
             },
         )
         Icon(painterResource(R.drawable.ic_keyboard_tools), null,

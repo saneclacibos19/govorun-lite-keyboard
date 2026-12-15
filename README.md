@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/версия-2.2.32-2ea44f?style=flat-square" alt="Версия 2.2.32">
+  <img src="https://img.shields.io/badge/версия-2.2.33-2ea44f?style=flat-square" alt="Версия 2.2.33">
   <img src="https://img.shields.io/badge/Android-12%2B%20·%20ARM64-3ddc84?style=flat-square&logo=android&logoColor=white" alt="Android 12+">
   <img src="https://img.shields.io/badge/десктоп-macOS%20·%20Windows-555?style=flat-square" alt="macOS и Windows">
   <img src="https://img.shields.io/badge/лицензия-MIT%20·%20GPL--3.0--only-blue?style=flat-square" alt="Лицензия MIT и GPL-3.0-only">
@@ -23,7 +23,7 @@
 
 Говорун распознаёт речь на устройстве: диктует в любое поле, работает как клавиатура Android и как приложение для macOS и Windows. Код открыт, модели и словари лежат на телефоне, аудио никуда не уходит.
 
-Этот репозиторий — **форк** проекта [amidexe/govorun-lite](https://github.com/amidexe/govorun-lite) с доработками клавиатуры Android. За основу взято состояние апстрима версии **2.2.29** (Android) и **2.2.14** (десктоп); версия этого репозитория — **2.2.32** для Android и **2.2.15** для десктопа.
+Этот репозиторий — **форк** проекта [amidexe/govorun-lite](https://github.com/amidexe/govorun-lite) с доработками клавиатуры Android. За основу взято состояние апстрима версии **2.2.29** (Android) и **2.2.14** (десктоп); версия этого репозитория — **2.2.33** для Android и **2.2.15** для десктопа.
 
 Апстрим здесь не переписан: распознавание, диктовка, аккаунт, словарь, свайп-набор и десктопное приложение остались прежними. Изменения касаются клавиатуры, её настроек и хранилища, плюс несколько исправлений сборки. Полный список файлов, которых коснулись правки, виден в первом коммите; исходный README апстрима сохранён в [docs/upstream-README.md](docs/upstream-README.md).
 
@@ -33,8 +33,8 @@
 
 **APK для Android**
 
-- **[Govorun-Android-2.2.32-arm64.apk](https://github.com/saneclacibos19/govorun-lite-keyboard/releases/download/v2.2.32/Govorun-Android-2.2.32-arm64.apk)** — Android 12 и новее, ARM64. Около 360 МБ: модели распознавания лежат внутри APK.
-- **[SHA256SUMS](https://github.com/saneclacibos19/govorun-lite-keyboard/releases/download/v2.2.32/SHA256SUMS)** — контрольная сумма файла.
+- **[Govorun-Android-2.2.33-arm64.apk](https://github.com/saneclacibos19/govorun-lite-keyboard/releases/download/v2.2.33/Govorun-Android-2.2.33-arm64.apk)** — Android 12 и новее, ARM64. Около 360 МБ: модели распознавания лежат внутри APK.
+- **[SHA256SUMS](https://github.com/saneclacibos19/govorun-lite-keyboard/releases/download/v2.2.33/SHA256SUMS)** — контрольная сумма файла.
 - Все выпуски: [releases](https://github.com/saneclacibos19/govorun-lite-keyboard/releases).
 
 Перед установкой разрешите установку из неизвестных источников. Обновлять эту сборку поверх официального Говоруна нельзя: у неё свой ключ подписи, поэтому официальное приложение нужно сначала удалить — вместе с его данными. Дальше APK обновляется поверх предыдущих сборок этого репозитория.
@@ -51,7 +51,7 @@
 
 - **Редактор темы.** Отдельно настраиваются фон, цвет текста и скругление для семи блоков: буквы, клавиша языка, пробел, пунктуация, Shift и Backspace, переключение на символы, Enter. Отдельную клавишу можно перекрасить поверх блока — свойства наследуются независимо, поэтому радиус блока не затирает цвет одной клавиши.
 - **Действия с темой.** Создать с нуля, создать свою копию встроенной, переименовать, продублировать, удалить, сбросить блок или одну клавишу. Правка встроенной темы сохраняется как своя копия.
-- **Ещё два переключателя в редакторе:** контуры клавиш и «дымка при записи» — полупрозрачная подложка, пока идёт диктовка.
+- **Ещё два переключателя в редакторе:** контуры клавиш и «эффект при записи» — дымка (слабая или максимальная), эквалайзер или без эффекта. Цвет эффекта берётся из акцента темы, а в своей теме — из цвета Enter, поэтому он подстраивается и под встроенные, и под свои темы.
 - **Хранение.** Темы лежат в приватном `keyboard-themes.json` и содержат только цвета, радиус, шрифт и режим клавиши языка — ничего, что нужно шифровать. Битый файл не роняет клавиатуру: испорченная запись отбрасывается, файл остаётся на диске.
 
 Файлы: [KeyboardThemeEditor.kt](android/embedded-keyboard/src/main/java/ru/govorun/keyboard/ui/KeyboardThemeEditor.kt), [KeyboardThemeStore.kt](android/embedded-keyboard/src/main/java/ru/govorun/keyboard/ui/KeyboardThemeStore.kt), [KeyboardThemeStyle.kt](android/embedded-keyboard/src/main/java/ru/govorun/keyboard/ui/KeyboardThemeStyle.kt), [KeyboardThemePicker.kt](android/embedded-keyboard/src/main/java/ru/govorun/keyboard/ui/KeyboardThemePicker.kt).
@@ -159,7 +159,7 @@ Android 12 и новее глушит запись, как только окно
 
 | | [govorun-lite](https://github.com/amidexe/govorun-lite) | Этот репозиторий |
 | --- | --- | --- |
-| Версия Android | 2.2.29 | **2.2.32** (versionCode 474) |
+| Версия Android | 2.2.29 | **2.2.33** (versionCode 475) |
 | Версия десктопа | 2.2.14 | **2.2.15** |
 | Диктовка, распознавание, словарь | есть | без изменений |
 | Десктоп (macOS, Windows) | есть | без изменений |

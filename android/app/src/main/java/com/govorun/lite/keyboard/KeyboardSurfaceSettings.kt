@@ -14,6 +14,7 @@ import com.govorun.lite.util.Prefs
 import com.govorun.lite.util.RecordingModePrefs
 import com.govorun.lite.stylization.StylizationServerMode
 import com.govorun.lite.stylization.StylizationServerPreferences
+import ru.govorun.keyboard.Appearance
 import ru.govorun.keyboard.KeyboardEditStyle
 import ru.govorun.keyboard.R as KeyboardR
 
@@ -53,6 +54,7 @@ internal data class KeyboardSurfaceSettings(
     val dictationStyleBlock: String? = null,
     val editNetworkBlock: String? = null,
     val autoImprovementExclusions: Set<String> = emptySet(),
+    val backgroundListening: Boolean = false,
 ) {
     companion object {
         fun read(context: Context, includeEditStyles: Boolean = false): Bundle {
@@ -61,6 +63,7 @@ internal data class KeyboardSurfaceSettings(
                 putBoolean("fullInSearch", KeyboardInputPrefs.fullKeyboardInSearch(context))
                 putBoolean("compactOnVolumeHold", KeyboardInputPrefs.compactOnVolumeHold(context))
                 putBoolean("lastCompact", KeyboardInputPrefs.lastOrdinaryCompact(context))
+                putBoolean("backgroundListening", Appearance.backgroundListening(context))
                 val own = ManualTextStyles.usesOwnServer(context)
                 if (includeEditStyles) {
                     putStyles(keyboardEditingStyles(context), own)
@@ -122,6 +125,7 @@ internal data class KeyboardSurfaceSettings(
             dictationStyleBlock = data.getString("dictationStyleBlock"),
             editNetworkBlock = data.getString("editNetworkBlock"),
             autoImprovementExclusions = data.getStringArray("autoImprovementExclusions")?.toSet().orEmpty(),
+            backgroundListening = data.getBoolean("backgroundListening"),
         )
 
     }

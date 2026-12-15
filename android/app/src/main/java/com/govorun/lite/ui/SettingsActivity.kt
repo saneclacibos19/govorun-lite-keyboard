@@ -124,8 +124,10 @@ class SettingsActivity : ComponentActivity() {
                     is SettingsChange.SetVolumeHoldPlain, is SettingsChange.SetNoNetworkInRoaming ->
                         (application as LiteApp).keyboardSettingsChanged()
                     // Background listening only helps where Android may keep the process alive.
-                    is SettingsChange.SetBackgroundListening ->
+                    is SettingsChange.SetBackgroundListening -> {
+                        (application as LiteApp).keyboardSettingsChanged()
                         if (event.value.enabled && !isBatteryAllowed()) requestBattery()
+                    }
                     else -> Unit
                 }
             }
@@ -154,6 +156,7 @@ class SettingsActivity : ComponentActivity() {
             SettingsEvent.OpenLicenses -> open(LicensesActivity::class.java)
             SettingsEvent.OpenDesktopVersions -> ProductNotice.openDesktop(this)
             SettingsEvent.OpenSource -> openExternal(R.string.about_github_url)
+            SettingsEvent.OpenUpdates -> openExternal(R.string.about_updates_url)
             SettingsEvent.ReplayOnboarding -> startActivity(OnboardingActivity.replayIntent(this))
             SettingsEvent.RequestVolumeKeyAccess -> {
                 val intent = AccessibilityHelper.buildOpenAccessibilityIntent(this)

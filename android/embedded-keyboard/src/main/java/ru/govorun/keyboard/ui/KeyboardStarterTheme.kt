@@ -1,7 +1,15 @@
 package ru.govorun.keyboard.ui
 
-import android.content.Context
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import ru.govorun.keyboard.Appearance
 import ru.govorun.keyboard.Palette
 
@@ -85,6 +93,102 @@ internal enum class KeyboardStarterTheme(
             muted = 0xFFBBC3CC.toInt(), pressed = 0xFF45505E.toInt(),
         ),
     ),
+    FOREST("forest", "Лес",
+        Palette(
+            background = 0xFFC9E3CC.toInt(), key = 0xFFF3FBF2.toInt(), special = 0xFFB9D9BE.toInt(),
+            text = 0xFF183522.toInt(), accent = 0xFF8CC59A.toInt(), onAccent = 0xFF123321.toInt(),
+            muted = 0xFF3E5A47.toInt(), pressed = 0xFFA9CFB2.toInt(),
+        ),
+        Palette(
+            background = 0xFF12261A.toInt(), key = 0xFF243B2B.toInt(), special = 0xFF2F4D38.toInt(),
+            text = 0xFFE5F7E9.toInt(), accent = 0xFF8CCFA0.toInt(), onAccent = 0xFF123321.toInt(),
+            muted = 0xFFB3CDBA.toInt(), pressed = 0xFF365743.toInt(),
+        ),
+    ),
+    OCEAN("ocean", "Океан",
+        Palette(
+            background = 0xFFBFDDEA.toInt(), key = 0xFFECF7FC.toInt(), special = 0xFFC4DEEA.toInt(),
+            text = 0xFF123243.toInt(), accent = 0xFF76B4D0.toInt(), onAccent = 0xFF0F2C3B.toInt(),
+            muted = 0xFF3B596A.toInt(), pressed = 0xFFA3CBDE.toInt(),
+        ),
+        Palette(
+            background = 0xFF102A38.toInt(), key = 0xFF1F3F50.toInt(), special = 0xFF2B5368.toInt(),
+            text = 0xFFE4F4FB.toInt(), accent = 0xFF7FC1DE.toInt(), onAccent = 0xFF103243.toInt(),
+            muted = 0xFFB2CCD9.toInt(), pressed = 0xFF365C71.toInt(),
+        ),
+    ),
+    CHERRY("cherry", "Вишня",
+        Palette(
+            background = 0xFFF4D7DC.toInt(), key = 0xFFFFF7F8.toInt(), special = 0xFFEFC9D0.toInt(),
+            text = 0xFF451E27.toInt(), accent = 0xFFDB8A9A.toInt(), onAccent = 0xFF3E1B24.toInt(),
+            muted = 0xFF6A4450.toInt(), pressed = 0xFFE2B2BD.toInt(),
+        ),
+        Palette(
+            background = 0xFF321A21.toInt(), key = 0xFF4A2730.toInt(), special = 0xFF5E303B.toInt(),
+            text = 0xFFFFE8EC.toInt(), accent = 0xFFE39AA9.toInt(), onAccent = 0xFF3D1C26.toInt(),
+            muted = 0xFFDDBBC3.toInt(), pressed = 0xFF6D3A46.toInt(),
+        ),
+    ),
+    LAVENDER("lavender", "Лаванда",
+        Palette(
+            background = 0xFFE2DAF7.toInt(), key = 0xFFF6F3FD.toInt(), special = 0xFFD8CFF0.toInt(),
+            text = 0xFF32284F.toInt(), accent = 0xFFA99AE0.toInt(), onAccent = 0xFF2C2347.toInt(),
+            muted = 0xFF564B70.toInt(), pressed = 0xFFC8BCEB.toInt(),
+        ),
+        Palette(
+            background = 0xFF2B2440.toInt(), key = 0xFF3D3555.toInt(), special = 0xFF4B4268.toInt(),
+            text = 0xFFF2EDFF.toInt(), accent = 0xFFB5A7EA.toInt(), onAccent = 0xFF2E2549.toInt(),
+            muted = 0xFFC8BEE3.toInt(), pressed = 0xFF554A77.toInt(),
+        ),
+    ),
+    SUNSET("sunset", "Закат",
+        Palette(
+            background = 0xFFF9DCC8.toInt(), key = 0xFFFFF6EE.toInt(), special = 0xFFF4CEB5.toInt(),
+            text = 0xFF4A2A17.toInt(), accent = 0xFFE9A077.toInt(), onAccent = 0xFF422314.toInt(),
+            muted = 0xFF6E4B36.toInt(), pressed = 0xFFE8BFA2.toInt(),
+        ),
+        Palette(
+            background = 0xFF34201A.toInt(), key = 0xFF4C3126.toInt(), special = 0xFF61402F.toInt(),
+            text = 0xFFFFEDE0.toInt(), accent = 0xFFEDA985.toInt(), onAccent = 0xFF402318.toInt(),
+            muted = 0xFFDBBBA8.toInt(), pressed = 0xFF6E4A38.toInt(),
+        ),
+    ),
+    HONEY("honey", "Мёд",
+        Palette(
+            background = 0xFFF5E6BD.toInt(), key = 0xFFFFF9E8.toInt(), special = 0xFFEFDCA8.toInt(),
+            text = 0xFF443611.toInt(), accent = 0xFFDDBB60.toInt(), onAccent = 0xFF3E300F.toInt(),
+            muted = 0xFF66552F.toInt(), pressed = 0xFFE4D097.toInt(),
+        ),
+        Palette(
+            background = 0xFF2F2612.toInt(), key = 0xFF463A1F.toInt(), special = 0xFF594A27.toInt(),
+            text = 0xFFFFF4D8.toInt(), accent = 0xFFE3C77B.toInt(), onAccent = 0xFF3D3114.toInt(),
+            muted = 0xFFD4C59E.toInt(), pressed = 0xFF635431.toInt(),
+        ),
+    ),
+    CORAL("coral", "Коралл",
+        Palette(
+            background = 0xFFE7E9EC.toInt(), key = 0xFFFFFFFF.toInt(), special = 0xFFD8DEE6.toInt(),
+            text = 0xFF202124.toInt(), accent = 0xFFFFD3C4.toInt(), onAccent = 0xFF3D211A.toInt(),
+            muted = 0xFF5F6368.toInt(), pressed = 0xFFC8D3E4.toInt(),
+        ),
+        Palette(
+            background = 0xFF202124.toInt(), key = 0xFF303134.toInt(), special = 0xFF3C4043.toInt(),
+            text = 0xFFE8EAED.toInt(), accent = 0xFFFFB8A3.toInt(), onAccent = 0xFF3A1F18.toInt(),
+            muted = 0xFFABB0B5.toInt(), pressed = 0xFF50555C.toInt(),
+        ),
+    ),
+    TURQUOISE("turquoise", "Бирюза",
+        Palette(
+            background = 0xFFE7E9EC.toInt(), key = 0xFFFFFFFF.toInt(), special = 0xFFD8DEE6.toInt(),
+            text = 0xFF202124.toInt(), accent = 0xFFBFEAE4.toInt(), onAccent = 0xFF123836.toInt(),
+            muted = 0xFF5F6368.toInt(), pressed = 0xFFC8D3E4.toInt(),
+        ),
+        Palette(
+            background = 0xFF202124.toInt(), key = 0xFF303134.toInt(), special = 0xFF3C4043.toInt(),
+            text = 0xFFE8EAED.toInt(), accent = 0xFF86D1C8.toInt(), onAccent = 0xFF103330.toInt(),
+            muted = 0xFFABB0B5.toInt(), pressed = 0xFF50555C.toInt(),
+        ),
+    ),
     IRIS("iris", "Ирис",
         Palette(
             background = 0xFFDED4F6.toInt(), key = 0xFFF1EEFB.toInt(), special = 0xFFDBDAF2.toInt(),
@@ -110,6 +214,58 @@ internal enum class KeyboardStarterTheme(
             muted = 0xFFB3CECF.toInt(), pressed = 0xFF426072.toInt(),
         ),
         lightEnd = 0xFF93C9DB.toInt(), darkEnd = 0xFF152A44.toInt(),
+    ),
+    DUSK("dusk", "Сумерки",
+        Palette(
+            background = 0xFFF4D8CB.toInt(), key = 0xFFFFF6F1.toInt(), special = 0xFFEBC9C2.toInt(),
+            text = 0xFF42262E.toInt(), accent = 0xFFD99AA6.toInt(), onAccent = 0xFF3C1E28.toInt(),
+            muted = 0xFF684A55.toInt(), pressed = 0xFFDEB7C2.toInt(),
+        ),
+        Palette(
+            background = 0xFF30222E.toInt(), key = 0xFF47303F.toInt(), special = 0xFF563A4A.toInt(),
+            text = 0xFFFFEBF2.toInt(), accent = 0xFFE0A0AE.toInt(), onAccent = 0xFF3C1D2A.toInt(),
+            muted = 0xFFD9BAC5.toInt(), pressed = 0xFF604354.toInt(),
+        ),
+        lightEnd = 0xFFD9C4EC.toInt(), darkEnd = 0xFF1E2442.toInt(),
+    ),
+    AMETHYST("amethyst", "Аметист",
+        Palette(
+            background = 0xFFE1CEF3.toInt(), key = 0xFFF8F0FD.toInt(), special = 0xFFD9C0EB.toInt(),
+            text = 0xFF38264B.toInt(), accent = 0xFFB58BD9.toInt(), onAccent = 0xFF2F1F40.toInt(),
+            muted = 0xFF5B4770.toInt(), pressed = 0xFFCAB1E3.toInt(),
+        ),
+        Palette(
+            background = 0xFF2E2040.toInt(), key = 0xFF44305A.toInt(), special = 0xFF553B6D.toInt(),
+            text = 0xFFF6EBFF.toInt(), accent = 0xFFC59EE8.toInt(), onAccent = 0xFF32204A.toInt(),
+            muted = 0xFFCFBFE0.toInt(), pressed = 0xFF604575.toInt(),
+        ),
+        lightEnd = 0xFFF2C7DC.toInt(), darkEnd = 0xFF47203F.toInt(),
+    ),
+    FLAME("flame", "Пламя",
+        Palette(
+            background = 0xFFFFD8B8.toInt(), key = 0xFFFFF5EA.toInt(), special = 0xFFF9C9A6.toInt(),
+            text = 0xFF4A2814.toInt(), accent = 0xFFF09A5E.toInt(), onAccent = 0xFF42220E.toInt(),
+            muted = 0xFF70492E.toInt(), pressed = 0xFFF2BE97.toInt(),
+        ),
+        Palette(
+            background = 0xFF38201A.toInt(), key = 0xFF523026.toInt(), special = 0xFF673B2D.toInt(),
+            text = 0xFFFFEEE0.toInt(), accent = 0xFFF5A36E.toInt(), onAccent = 0xFF421F0F.toInt(),
+            muted = 0xFFE0BDA7.toInt(), pressed = 0xFF744636.toInt(),
+        ),
+        lightEnd = 0xFFF6B0A2.toInt(), darkEnd = 0xFF2B171B.toInt(),
+    ),
+    AURORA("aurora", "Аврора",
+        Palette(
+            background = 0xFFC1E6D7.toInt(), key = 0xFFEEFBF6.toInt(), special = 0xFFB7DDD3.toInt(),
+            text = 0xFF123A32.toInt(), accent = 0xFF7FC4AC.toInt(), onAccent = 0xFF11342B.toInt(),
+            muted = 0xFF375E55.toInt(), pressed = 0xFFA4D1C4.toInt(),
+        ),
+        Palette(
+            background = 0xFF16332E.toInt(), key = 0xFF264A46.toInt(), special = 0xFF315B58.toInt(),
+            text = 0xFFE6F8F3.toInt(), accent = 0xFF86CEBC.toInt(), onAccent = 0xFF123630.toInt(),
+            muted = 0xFFB1CEC7.toInt(), pressed = 0xFF3B6460.toInt(),
+        ),
+        lightEnd = 0xFFB4CDEE.toInt(), darkEnd = 0xFF1D2A4B.toInt(),
     );
 
     fun gradientEnd(background: Int): Int? = when (background) {
@@ -128,9 +284,64 @@ internal enum class KeyboardStarterTheme(
     }
 }
 
-internal fun keyboardTheme(context: Context) =
-    KeyboardStarterTheme.find(Appearance.prefs(context).getString("color", "dynamic"))
+/**
+ * Any-angle linear or radial background. [radius] is in pixels, like GradientDrawable.cornerRadius.
+ * Colors are built in bounds coordinates, so drawing works wherever the Drawable is positioned.
+ */
+internal class KeyboardGradientDrawable(private val gradient: ResolvedGradient, private val radius: Float = 0f) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var shader: Shader? = null
 
-internal fun keyboardThemeBackground(start: Int, end: Int?, radius: Float) =
-    if (end == null) Appearance.background(start, radius)
-    else GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(start, end)).apply { cornerRadius = radius }
+    override fun onBoundsChange(bounds: Rect) {
+        val width = bounds.width().toFloat()
+        val height = bounds.height().toFloat()
+        if (width <= 0f || height <= 0f) {
+            shader = null
+            return
+        }
+        val colors = intArrayOf(gradient.start, gradient.end)
+        shader = when (gradient.kind) {
+            GradientKind.LINEAR -> {
+                val line = linearGradientPoints(gradient.angle, width, height)
+                LinearGradient(line[0] + bounds.left, line[1] + bounds.top,
+                    line[2] + bounds.left, line[3] + bounds.top, colors, null, Shader.TileMode.CLAMP)
+            }
+            GradientKind.RADIAL -> RadialGradient(
+                bounds.left + gradient.centerX.coerceIn(0f, 1f) * width,
+                bounds.top + gradient.centerY.coerceIn(0f, 1f) * height,
+                radialGradientRadius(gradient.centerX, gradient.centerY, width, height).coerceAtLeast(0.0001f),
+                colors, null, Shader.TileMode.CLAMP,
+            )
+        }
+    }
+
+    override fun draw(canvas: Canvas) {
+        val paintShader = shader ?: return
+        paint.shader = paintShader
+        if (radius <= 0f) canvas.drawRect(bounds, paint) else {
+            rect.set(bounds)
+            canvas.drawRoundRect(rect, radius, radius, paint)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Suppress("DEPRECATION") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/** [gradient] shapes the fade; its start/end are replaced by [start]/[end] so tints keep working. */
+internal fun keyboardThemeBackground(start: Int, end: Int?, radius: Float, gradient: ResolvedGradient? = null): Drawable {
+    if (end == null) return Appearance.background(start, radius)
+    val shape = gradient?.copy(start = start, end = end)
+        ?: ResolvedGradient(GradientKind.LINEAR, DEFAULT_GRADIENT_ANGLE, .5f, .5f, start, end)
+    return KeyboardGradientDrawable(shape, radius)
+}

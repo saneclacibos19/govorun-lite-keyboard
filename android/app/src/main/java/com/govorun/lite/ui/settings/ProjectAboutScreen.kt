@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.ArrowCircleUp
 import com.adamglin.phosphoricons.regular.Laptop
 import com.adamglin.phosphoricons.regular.Code
 import com.adamglin.phosphoricons.regular.GithubLogo
@@ -55,6 +56,13 @@ internal fun ProjectAboutScreen(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             SettingsSection("Ссылки") {
+                SettingsLinkRow(
+                    PhosphorIcons.Regular.ArrowCircleUp,
+                    stringResource(R.string.about_action_updates_title),
+                    stringResource(R.string.about_action_updates_sub),
+                    onClick = { onEvent(SettingsEvent.OpenUpdates) },
+                )
+                ProductDivider()
                 SettingsLinkRow(PhosphorIcons.Regular.Laptop, "Версии для компьютера",
                     onClick = { onEvent(SettingsEvent.OpenDesktopVersions) })
                 ProductDivider()
@@ -87,6 +95,12 @@ internal fun ProjectAboutScreen(
                     PhosphorIcons.Regular.User,
                     stringResource(R.string.about_author_title),
                     stringResource(R.string.about_author_body),
+                )
+                ProductDivider()
+                SettingsInfoRow(
+                    PhosphorIcons.Regular.User,
+                    stringResource(R.string.about_build_author_title),
+                    stringResource(R.string.about_build_author_body),
                 )
                 ProductDivider()
                 SettingsInfoRow(

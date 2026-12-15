@@ -16,6 +16,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.log10
+import kotlin.math.sqrt
 
 /** Buffered microphone → shared VAD → ordered recognition. */
 class VadRecorder(private val context: Context) {
@@ -27,6 +29,30 @@ class VadRecorder(private val context: Context) {
         private const val VAD_MODEL_ASSET = "silero_vad.onnx"
         private const val SEGMENT_QUEUE_CAPACITY = 8
         internal const val MAX_SPEECH_SEGMENT_SECONDS = 30.0f
+
+        // Throttle the level callback to roughly one microphone window at 16 kHz.
+        internal const val VOICE_LEVEL_INTERVAL_MS = 32L
+        internal const val VOICE_LEVEL_MIN_DB = -55f
+        internal const val VOICE_LEVEL_MAX_DB = -10f
+
+        // Normalized 0..1 loudness from signed 16-bit mono PCM.
+        internal fun voiceLevel(pcm: ByteArray): Float {
+            if (pcm.size < 2) return 0f
+            var sum = 0.0
+            var count = 0
+            var i = 0
+            while (i + 1 < pcm.size) {
+                val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)).toShort().toInt()
+                sum += sample.toDouble() * sample
+                count++
+                i += 2
+            }
+            if (count == 0 || sum <= 0.0) return 0f
+            val rms = sqrt(sum / count) / 32768.0
+            val db = 20.0 * log10(rms)
+            return ((db - VOICE_LEVEL_MIN_DB) / (VOICE_LEVEL_MAX_DB - VOICE_LEVEL_MIN_DB))
+                .toFloat().coerceIn(0f, 1f)
+        }
 
         // Signed PCM16 noise below -66 dBFS can be present on an otherwise silent microphone.
         internal fun hasMicrophoneSignal(pcm: ByteArray): Boolean {
@@ -118,6 +144,8 @@ class VadRecorder(private val context: Context) {
         onRecordingDuration: (Long) -> Unit = {},
         // Notify only on speech/silence transitions.
         onSpeechActive: (Boolean) -> Unit = {},
+        // Throttled normalized loudness (0..1), no audio content.
+        onVoiceLevel: ((Float) -> Unit)? = null,
         // Dictionary capture can override the normal pause threshold.
         minSilenceSeconds: Float = Prefs.getPauseLengthSeconds(context, atEnd = true),
         preparedCapture: MicrophoneCapture? = null,
@@ -166,6 +194,8 @@ class VadRecorder(private val context: Context) {
                 // edge events to onSpeechActive (start of speech, end of
                 // speech). Initial false matches VAD's post-reset state.
                 var prevSpeechDetected = false
+                var lastLevelAt: Long? = null
+                var lastLevel = 0f
 
                 suspend fun send(segments: List<SpeechSegmenter.Segment>) {
                     for (segment in segments) {
@@ -191,6 +221,17 @@ class VadRecorder(private val context: Context) {
                             prevSpeechDetected = speechNow
                             withContext(Dispatchers.Main) { onSpeechActive(speechNow) }
                         }
+                        val levelSink = onVoiceLevel
+                        if (levelSink != null) {
+                            val level = voiceLevel(pcmWindow)
+                            val now = SystemClock.elapsedRealtime()
+                            val since = lastLevelAt
+                            if (since == null || now - since >= VOICE_LEVEL_INTERVAL_MS) {
+                                lastLevelAt = now
+                                lastLevel = level
+                                withContext(Dispatchers.Main) { levelSink(level) }
+                            }
+                        }
                         if (pcmWindow.size < windowBytes) break
                     }
                 } finally {
@@ -214,6 +255,10 @@ class VadRecorder(private val context: Context) {
                     }
                     if (prevSpeechDetected) {
                         withContext(Dispatchers.Main) { onSpeechActive(false) }
+                    }
+                    val levelSink = onVoiceLevel
+                    if (levelSink != null && lastLevel > 0f) {
+                        withContext(Dispatchers.Main) { levelSink(0f) }
                     }
                     Log.i(TAG, "VAD reader stopped (${segmenter.emitted} segments emitted this session)")
                 }

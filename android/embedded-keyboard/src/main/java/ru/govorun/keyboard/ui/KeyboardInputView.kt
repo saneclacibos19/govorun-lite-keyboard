@@ -134,14 +134,14 @@ internal fun KeyboardService.createKeyboardInputView(): View {
         if (password || surface.numeric) { status = "Голос недоступен для этого поля"; refreshBar() }
         else if (voice.capturing || voice.phase == VoicePhase.CONNECTING) voice.stop()
         else if (voice.active) { status = "Обрабатываю…"; refreshBar() }
-        else { RecoveryText.clear(); clearSlate(); voice.start(epoch) }
+        else { RecoveryText.clear(); clearSlate(); voice.start(epoch, voiceLevels = Appearance.prefs(this).recordingEffect() == RecordingEffect.EQUALIZER) }
         },cancelVoice={ voice.cancel() },holdStart={ trigger ->
-            if(!password && !surface.numeric && !voice.active) { RecoveryText.clear(); clearSlate();voice.start(epoch, trigger = trigger) }
+            if(!password && !surface.numeric && !voice.active) { RecoveryText.clear(); clearSlate();voice.start(epoch, trigger = trigger, voiceLevels = Appearance.prefs(this).recordingEffect() == RecordingEffect.EQUALIZER) }
         },holdStop={ improve -> voice.stop(improve) }, prepareVoice={
             if(visible && !password && !surface.numeric) voice.prepare(epoch)
         }, discardPreparedVoice=voice::discardPreparation, choose=::choose, restore={
             restoreDictation()
-        })
+        }, toolsMenuChanged=::refreshBar)
     root.addView(header,LinearLayout.LayoutParams(-1,-2))
     surface = KeyboardSurface(this, ::key, ::recognize, ::moveCursor, ::previewDelete, ::finishDelete, ::finishCursor, ::startDeleteRepeat, ::holdShift, canClearAll = { !voice.active }, preferredBoundaryKey = ::preferredKeyAtBoundary,
         englishSpaceBias = ::englishSpaceBias, suppressGlobe = ::suppressGlobeTap,

@@ -52,16 +52,17 @@ class KeyboardHeader(context: Context, internal val settings: () -> Unit, intern
     previewWords: (Float) -> Unit = {},
     finishWords: (Boolean) -> Unit = {},
     addDictionaryWord: () -> Unit = {},
+    private val toolsMenuChanged: () -> Unit = {},
 ) : FrameLayout(context) {
     val candidatesContainer=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
     internal val inlineAutofill = KeyboardInlineAutofill(context, dismissAutofill, ::updateVoiceControls)
     internal val suggestions = KeyboardCandidateRow(context, candidatesContainer, choose, restore, forget, addDictionaryWord)
     val candidateScroll get() = suggestions.scroll
     internal val candidateStrip get() = suggestions.view
-    internal val panelMenu = KeyboardPanelMenu(context, ::selectPanelMode, ::scheduleFloatingCollapse)
+    internal val panelMenu = KeyboardPanelMenu(context, ::selectPanelMode, ::onPanelMenuVisibilityChanged)
     internal val noticeWindow = ProductNotice(this)
     internal val commandBar = KeyboardCommandBar(context, tools, settings, ::togglePanelMode, ::showPanelModeMenu,
-        { showEditStyles(it, inTools = true) }, ::updateVoiceControls)
+        { showEditStyles(it, inTools = true) }, ::onToolsMenuChanged)
     internal var editMode = KeyboardContextualEdit.NONE
     internal var localAction: KeyboardLocalAction? = null
     internal val aliasSuggestion = TextView(context).apply {
@@ -134,6 +135,16 @@ class KeyboardHeader(context: Context, internal val settings: () -> Unit, intern
         }
     }
     internal val compactPanel = KeyboardCompactPanel(this)
+    internal val extraMenuOpen get() = ((!compactMode && !floating && commandBar.open && commandBar.hasCommands) ||
+        panelMenu.visible)
+    internal fun onToolsMenuChanged() {
+        updateVoiceControls()
+        toolsMenuChanged()
+    }
+    internal fun onPanelMenuVisibilityChanged() {
+        scheduleFloatingCollapse()
+        onToolsMenuChanged()
+    }
     internal val floatingDock by lazy { FloatingKeyboardDock(this) }
     internal var floating = false
         internal set
@@ -467,5 +478,5 @@ class KeyboardHeader(context: Context, internal val settings: () -> Unit, intern
 
     fun render(p: Palette,words: List<String>,status: String,phase: VoicePhase,blocked: Boolean,recovery: Boolean,compact: Boolean,alternateSpelling: String?=null,recommendation: String?=null,swipeWhileFinishing: Boolean=false, gestureAlternatives: List<String> = emptyList(), dictionaryWord: String? = null, showAddWord: Boolean = false): Unit = renderPanel(p, words, status, phase, blocked, recovery, compact, alternateSpelling, recommendation, swipeWhileFinishing, gestureAlternatives, dictionaryWord, showAddWord)
 
-    internal var floatingPalette: Pair<Palette, Int?>? = null
+    internal var floatingPalette: Triple<Palette, Int?, ResolvedGradient?>? = null
 }
