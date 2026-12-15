@@ -20,6 +20,8 @@ import ru.govorun.keyboard.R
 
 internal fun KeyboardHeader.updateVoiceControls() {
     val rail = active || recordingBar.dropAnimating
+    val equalizer = phase == VoicePhase.LISTENING &&
+        Appearance.prefs(context).recordingEffect() == RecordingEffect.EQUALIZER && !extraMenuOpen
     val showRecordingControls = rail &&
         (phase != VoicePhase.PROCESSING || recordingBar.cancelAnimating)
     val selection = hasTextSelection()
@@ -91,10 +93,11 @@ internal fun KeyboardHeader.updateVoiceControls() {
     val voiceLabel = voiceCaption.text(phase, suppressedCaption, false)
     val compactProcessing = compactMode && phase == VoicePhase.PROCESSING &&
         voiceLabel.isNotEmpty() && !recordingBar.dropAnimating
-    bird.view.visibility = if (recordingBar.dropAnimating || compactProcessing) INVISIBLE else VISIBLE
+    bird.view.visibility = if (recordingBar.dropAnimating || compactProcessing ||
+        (equalizer && (compactMode || floating))) INVISIBLE else VISIBLE
     cancelButton.visibility = if (showRecordingControls) VISIBLE else GONE
     cancelButton.isEnabled = !cancelling
-    val caption = if (compactMode) "" else voiceLabel
+    val caption = if (compactMode || equalizer) "" else voiceLabel
     compactProgress.visibility = if (compactProcessing) VISIBLE else GONE
     dictationButton.visibility = if (!compactMode && !showCommands && active && !cancelling) VISIBLE else GONE
     if (!TextUtils.equals(dictationButton.text, caption)) dictationButton.text = caption

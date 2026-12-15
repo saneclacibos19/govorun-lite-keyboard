@@ -249,11 +249,16 @@
     <string name="about_tagline">Голосовой ввод без интернета</string>
     <string name="about_version_fmt">Версия %1$s</string>
 
+    <!-- About: updates action row -->
+    <string name="about_action_updates_title">Обновления</string>
+    <string name="about_action_updates_sub">github.com/saneclacibos19/govorun-lite-keyboard/releases</string>
+    <string name="about_updates_url">https://github.com/saneclacibos19/govorun-lite-keyboard/releases</string>
+
     <!-- About: GitHub action row -->
     <string name="about_action_github_title">Исходный код на GitHub</string>
-    <string name="about_action_github_sub">github.com/amidexe/govorun-lite</string>
+    <string name="about_action_github_sub">github.com/saneclacibos19/govorun-lite-keyboard</string>
     <string name="desktop_versions_url" translatable="false">https://govorun.club/#downloads</string>
-    <string name="about_github_url">https://github.com/amidexe/govorun-lite</string>
+    <string name="about_github_url">https://github.com/saneclacibos19/govorun-lite-keyboard</string>
 
     <!-- About: licenses action row -->
     <string name="about_action_licenses_title">Лицензии</string>
@@ -269,8 +274,10 @@
     <string name="licenses_intro">Ниже — уведомления и тексты лицензий сторонних компонентов, которые входят в состав Говоруна.</string>
 
     <!-- About: author -->
-    <string name="about_author_title">Автор</string>
-    <string name="about_author_body">Дмитрий Киселев.</string>
+    <string name="about_author_title">Автор Говоруна</string>
+    <string name="about_author_body">Дмитрий Киселев (amidexe).</string>
+    <string name="about_build_author_title">Автор сборки</string>
+    <string name="about_build_author_body">Astra (saneclacibos19).</string>
 
     <!-- About: thanks -->
     <string name="about_thanks_title">Благодарности</string>

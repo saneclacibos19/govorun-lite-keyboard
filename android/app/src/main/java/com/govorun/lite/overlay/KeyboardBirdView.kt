@@ -13,7 +13,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-/** The keyboard microphone glyph. The recording bar draws the optional haze. */
+/** The keyboard microphone glyph. The recording bar draws the optional effect beside it. */
 internal class KeyboardBirdView(
     context: Context,
     private val clock: () -> Long = SystemClock::elapsedRealtime,

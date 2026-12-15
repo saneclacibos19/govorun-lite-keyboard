@@ -66,7 +66,7 @@ internal class RemoteKeyboardVoice(
     private var dictationSettings: KeyboardSurfaceSettings? = null
     private var captureStyle: CaptureStyle? = null
 
-    private class CaptureStyle(val trigger: DictationTrigger, val app: String, val editor: Long, var requestedStyle: String? = null) {
+    private class CaptureStyle(val trigger: DictationTrigger, val app: String, val editor: Long, val voiceLevels: Boolean = false, var requestedStyle: String? = null) {
         var canChange = false
     }
 
@@ -99,6 +99,7 @@ internal class RemoteKeyboardVoice(
         private set
     override val active get() = request != 0L
     override val capturing get() = phase == VoicePhase.LISTENING
+    override val backgroundListening get() = dictationSettings?.backgroundListening == true
 
     private val startTimeout = Runnable {
         if (phase == VoicePhase.CONNECTING) abort("Не удалось запустить диктовку")
@@ -128,6 +129,7 @@ internal class RemoteKeyboardVoice(
                     pendingStart?.also { pendingStart = null }?.invoke()
                     stopOnConnect?.let { improve -> send { stop(it, request, improve) } }
                 }
+                if (!snapshot.backgroundListening && !ime.isInputViewShown) stop()
             }
 
             override fun state(id: Long, state: Int, status: String, awake: Boolean, canChangeStyle: Boolean,
@@ -158,6 +160,10 @@ internal class RemoteKeyboardVoice(
 
             override fun speech(id: Long, active: Boolean) = received {
                 if (id == request && capturing) voiceEditor.updateVoiceSpeech(active)
+            }
+
+            override fun speechLevel(id: Long, level: Float) = received {
+                if (id == request && capturing) voiceEditor.updateVoiceSpeechLevel(level)
             }
 
             override fun dictationHaptic(id: Long, kind: Int) = received {
@@ -240,7 +246,7 @@ internal class RemoteKeyboardVoice(
         if (!active) activeEngine.release()
     }
 
-    override fun start(editor: Long, fixture: ByteArray?, trigger: DictationTrigger) {
+    override fun start(editor: Long, fixture: ByteArray?, trigger: DictationTrigger, voiceLevels: Boolean) {
         if (active) return
         val info = ime.currentInputEditorInfo
         val failure = unavailable(info)
@@ -259,12 +265,12 @@ internal class RemoteKeyboardVoice(
         voiceEditor.beginDictationEditSession()
         request = ++nextRequest
         val id = request
-        val capture = CaptureStyle(trigger, info.packageName, editor)
+        val capture = CaptureStyle(trigger, info.packageName, editor, voiceLevels)
         captureStyle = capture
         pendingStart = {
             capture.requestedStyle = if (dictationSettings?.automaticStyle(ime, info, trigger) == true)
                 KeyboardEditStyle.DICTATION else DICTATION_STYLE_OFF
-            sendStart(id, editor, info, fixture, trigger, capture.requestedStyle)
+            sendStart(id, editor, info, fixture, trigger, capture.requestedStyle, capture.voiceLevels)
         }
         show(VoicePhase.CONNECTING, "Готовлю запись…")
         main.postDelayed(startTimeout, 5_000L)
@@ -423,9 +429,9 @@ internal class RemoteKeyboardVoice(
         send { prepare(it, editor, info.packageName, info.inputType, info.imeOptions) }
 
     private fun sendStart(id: Long, editor: Long, info: EditorInfo, pcm: ByteArray?,
-                          trigger: DictationTrigger, style: String?) {
+                          trigger: DictationTrigger, style: String?, voiceLevels: Boolean) {
         if (pcm == null) {
-            send { start(it, id, editor, info.packageName, info.inputType, info.imeOptions, info.fieldId, null, trigger.ordinal, style) }
+            send { start(it, id, editor, info.packageName, info.inputType, info.imeOptions, info.fieldId, null, trigger.ordinal, style, voiceLevels) }
             return
         }
         val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrElse {
@@ -437,7 +443,7 @@ internal class RemoteKeyboardVoice(
         fixtureWriter.launch {
             runCatching { output.use { it.write(pcm) } }
         }.invokeOnCompletion { runCatching { output.close() } }
-        read.use { fd -> send { start(it, id, editor, info.packageName, info.inputType, info.imeOptions, info.fieldId, fd, trigger.ordinal, style) } }
+        read.use { fd -> send { start(it, id, editor, info.packageName, info.inputType, info.imeOptions, info.fieldId, fd, trigger.ordinal, style, voiceLevels) } }
     }
 
     private fun handleVolume(gesture: Long, action: Int) {

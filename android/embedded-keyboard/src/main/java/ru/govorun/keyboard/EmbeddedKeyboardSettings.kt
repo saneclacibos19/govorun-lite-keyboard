@@ -99,12 +99,13 @@ class SetupActivity : ComponentActivity() {
         val height: Int, val font: Int, val weight: Int, val cursor: Boolean, val gestureDelete: Boolean, val gestureDeleteAcceleration: Boolean, val autoCaps: Boolean,
         val doubleSpacePeriod: Boolean, val longPressDigits: Boolean, val digitHints: Boolean, val symbolHints: Boolean, val sound: Boolean,
         val suggestions: Boolean, val typedSuggestions: Boolean, val templateSuggestions: Boolean, val autoCorrect: Boolean,
-        val profanity: Boolean, val haze: RecordingHaze,
+        val profanity: Boolean, val effect: RecordingEffect,
         val panelGestures: Boolean, val floatingLandscape: Boolean, val inlineAutofill: Boolean,
         val languageKeyMode: LanguageKeyMode, val languageSymbol: String?, val adaptiveKeyboard: Boolean,
         val hardwareKeyboardMode: HardwareKeyboardMode, val compactInLandscape: Boolean,
         val clipboardHistory: Boolean, val autoCollapseFloating: Boolean, val symbolHoldMs: Int, val systemUserDictionary: Boolean,
-        val secureBuffer: Boolean, val holdEmoji: Boolean, val holdLanguage: Boolean, val privateMode: Boolean)
+        val secureBuffer: Boolean, val holdEmoji: Boolean, val holdLanguage: Boolean, val privateMode: Boolean,
+        val dynamicRole: DynamicColorRole)
 
     private lateinit var options: MutableState<Options>
     private val provider get() = applicationContext as EmbeddedVoiceProvider
@@ -169,7 +170,7 @@ class SetupActivity : ComponentActivity() {
         prefs.getBoolean(KeyboardPreferences.TEMPLATE_SUGGESTIONS, true),
         prefs.getBoolean(KEY_AUTO_CORRECT, true),
         prefs.getBoolean(KeyboardPreferences.PROFANITY, true),
-        prefs.recordingHaze(),
+        prefs.recordingEffect(),
         prefs.keyboardPanelGesturesEnabled(),
         prefs.getBoolean(FLOATING_LANDSCAPE_DOCK, true),
         prefs.getBoolean(INLINE_AUTOFILL, false),
@@ -179,7 +180,8 @@ class SetupActivity : ComponentActivity() {
         prefs.getBoolean(FLOATING_AUTO_COLLAPSE, true), KeyboardPreferences.symbolHoldMs(prefs),
         KeyboardPreferences.systemUserDictionaryEnabled(prefs),
         Appearance.secureBuffer(this),
-        KeyboardPreferences.holdEmoji(prefs), KeyboardPreferences.holdLanguage(prefs), Appearance.privateFieldsRespected(this))
+        KeyboardPreferences.holdEmoji(prefs), KeyboardPreferences.holdLanguage(prefs), Appearance.privateFieldsRespected(this),
+        Appearance.dynamicColorRole(this))
     private fun save(change: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(change).apply()
         options.value = readOptions()
@@ -228,7 +230,7 @@ class SetupActivity : ComponentActivity() {
                         val pinPreview = showPreview && maxHeight >= 500.dp
                         val preview: @Composable () -> Unit = {
                             KeyboardAppearancePreview(values.mode, values.color, values.borders,
-                                values.height, values.font, values.weight)
+                                values.height, values.font, values.weight, values.dynamicRole)
                         }
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Column(
@@ -244,7 +246,7 @@ class SetupActivity : ComponentActivity() {
                                     Section.TOOLBAR -> toolbar(values) { editedShortcut = it }
                                     Section.SECURITY -> security(values)
                                     Section.THEME -> KeyboardThemePicker(values.mode, values.color, values.borders,
-                                        values.haze, provider.keyboardControlsOnLeft, ::save)
+                                        values.effect, provider.keyboardControlsOnLeft, values.dynamicRole, ::save)
                                     else -> input(values, section, { showingGestures = true }) { route = it.name }
                                 }
                                 if (showPreview && !pinPreview) preview()

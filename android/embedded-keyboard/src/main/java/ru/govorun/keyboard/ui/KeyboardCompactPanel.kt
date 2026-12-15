@@ -28,7 +28,7 @@ internal class KeyboardCompactPanel(
 ) {
     private val context get() = header.context
     private val density get() = header.resources.displayMetrics.density
-    private var colors: Pair<Palette, Int?>? = null
+    private var colors: Pair<Palette, ResolvedGradient?>? = null
     var active = false
         private set
     private val plate = View(context).apply {
@@ -56,14 +56,14 @@ internal class KeyboardCompactPanel(
     fun layout(rowTop: Int) {
         if (active) plate.layout(0, rowTop, plate.measuredWidth, rowTop + plate.measuredHeight)
     }
-    fun decorate(p: Palette, gradientEnd: Int?) {
+    fun decorate(p: Palette, gradient: ResolvedGradient?) {
         if (!active) return
         header.setBackgroundColor(Color.TRANSPARENT)
-        val style = p to gradientEnd
+        val style = p to gradient
         if (colors == style) return
         colors = style
-        plate.background = keyboardThemeBackground(p.accent, gradientEnd,
-            if (canHideImeStrip) DOCKED_COMPACT_HEIGHT_DP * density / 2 else 0f)
+        plate.background = keyboardThemeBackground(p.accent, gradient?.end,
+            if (canHideImeStrip) DOCKED_COMPACT_HEIGHT_DP * density / 2 else 0f, gradient)
     }
 
 }

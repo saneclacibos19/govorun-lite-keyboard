@@ -60,9 +60,9 @@ internal class KeyboardThemeStore(private val directory: File) {
     }
 
     fun write(themes: List<UserTheme>) {
-        val kept = themes.take(UserTheme.MAX_THEMES).filter(::valid)
+        val kept = themes.take(UserTheme.MAX_THEMES).filter { validTheme(it) }
         val json = JSONObject().put("version", FORMAT_VERSION).put("themes", JSONArray().apply {
-            kept.forEach { put(encode(it)) }
+            kept.forEach { put(encodeTheme(it)) }
         })
         val stream = file.startWrite()
         try {
@@ -97,83 +97,11 @@ internal class KeyboardThemeStore(private val directory: File) {
         }
         val array = json.optJSONArray("themes") ?: return Stored(emptyList(), complete = false)
         val themes = List(minOf(array.length(), UserTheme.MAX_THEMES)) { index ->
-            runCatching { decodeTheme(array.getJSONObject(index)) }.getOrNull()
-        }.filterNotNull().filter(::valid)
+            runCatching { decodeThemeValue(array.getJSONObject(index)) }.getOrNull()
+        }.filterNotNull().filter { validTheme(it) }
         // A theme this build dropped must not take its font file with it.
         val complete = array.length() <= UserTheme.MAX_THEMES && themes.size == array.length()
         return Stored(themes, complete)
-    }
-
-    private fun decodeTheme(value: JSONObject): UserTheme {
-        val overrides = value.optJSONObject("overrides")
-        return UserTheme(
-            id = value.getString("id"),
-            name = value.getString("name"),
-            base = value.getString("base"),
-            overrides = ThemeOverrides(
-                // A group this build does not know is skipped; the rest of the theme still loads.
-                groups = decodeStyles(overrides?.optJSONObject("groups"))?.let { styles ->
-                    styles.mapNotNull { (name, style) ->
-                        KeyGroup.entries.firstOrNull { it.name == name }?.let { it to style }
-                    }.toMap()
-                }.orEmpty(),
-                keys = decodeStyles(overrides?.optJSONObject("keys")).orEmpty(),
-            ),
-            fontId = value.optString("fontId").takeIf(String::isNotEmpty),
-            // An unknown mode falls back to the default key instead of dropping the whole theme.
-            languageKey = value.optString("languageKey").takeIf(String::isNotEmpty)
-                ?.let { raw -> LanguageKeyMode.entries.firstOrNull { it.name == raw } } ?: LanguageKeyMode.DEFAULT,
-            languageSymbol = value.optString("languageSymbol").takeIf(String::isNotEmpty),
-        )
-    }
-
-    private fun decodeStyles(value: JSONObject?): Map<String, KeyStyle>? = value?.let { styles ->
-        styles.keys().asSequence().associateWith { name ->
-            styles.optJSONObject(name)?.let { style ->
-                KeyStyle(
-                    background = style.optInt("background", NO_COLOR).takeIf { it != NO_COLOR },
-                    content = style.optInt("content", NO_COLOR).takeIf { it != NO_COLOR },
-                    radius = style.optDouble("radius", Double.NaN).takeIf { !it.isNaN() }?.toFloat()
-                        ?.coerceIn(0f, MAX_RADIUS_DP),
-                )
-            } ?: KeyStyle()
-        }
-    }
-
-    private fun encode(theme: UserTheme) = JSONObject()
-        .put("id", theme.id)
-        .put("name", theme.name)
-        .put("base", theme.base)
-        .put("overrides", JSONObject().apply {
-            if (theme.overrides.groups.isNotEmpty()) put("groups", encodeStyles(theme.overrides.groups.mapKeys { it.key.name }))
-            if (theme.overrides.keys.isNotEmpty()) put("keys", encodeStyles(theme.overrides.keys))
-        })
-        .put("fontId", theme.fontId ?: "")
-        .put("languageKey", theme.languageKey.name)
-        .put("languageSymbol", theme.languageSymbol ?: "")
-
-    private fun encodeStyles(styles: Map<String, KeyStyle>) = JSONObject().apply {
-        styles.forEach { (name, style) ->
-            if (style.isEmpty()) return@forEach
-            put(name, JSONObject().apply {
-                style.background?.let { put("background", it) }
-                style.content?.let { put("content", it) }
-                style.radius?.let { put("radius", it.toDouble()) }
-            })
-        }
-    }
-
-    private fun valid(theme: UserTheme): Boolean {
-        if (!UserTheme.ID.matches(theme.id)) return false
-        if (theme.name.isBlank() || theme.name.length > UserTheme.MAX_NAME) return false
-        if (theme.base.isBlank()) return false
-        if (theme.overrides.keys.size > UserTheme.MAX_KEYS) return false
-        // The radius is clamped when it is read, so an out-of-range value never costs the theme.
-        if (theme.languageKey == LanguageKeyMode.SYMBOL) {
-            val symbol = theme.languageSymbol ?: return false
-            if (symbol.isEmpty() || symbol.length > UserTheme.MAX_SYMBOL) return false
-        }
-        return theme.overrides.keys.keys.all { it.isNotEmpty() && it.length <= 4 }
     }
 
     /** Keeps a file this build cannot read instead of overwriting it with an empty list. */
@@ -196,7 +124,7 @@ internal class KeyboardThemeStore(private val directory: File) {
     }
 
     companion object {
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
         const val MAX_FILE_BYTES = 512 * 1024
         const val MAX_RADIUS_DP = 40f
 
@@ -204,6 +132,124 @@ internal class KeyboardThemeStore(private val directory: File) {
         const val DEFAULT_RADIUS_DP = 6f
         private const val NO_COLOR = Int.MIN_VALUE
         private var instance: KeyboardThemeStore? = null
+
+        /** One theme as JSON; optional fields are omitted when unset, so old files keep their shape. */
+        internal fun encodeTheme(theme: UserTheme) = JSONObject()
+            .put("id", theme.id)
+            .put("name", theme.name)
+            .put("base", theme.base)
+            .put("overrides", JSONObject().apply {
+                if (theme.overrides.groups.isNotEmpty()) put("groups", encodeStyles(theme.overrides.groups.mapKeys { it.key.name }))
+                if (theme.overrides.keys.isNotEmpty()) put("keys", encodeStyles(theme.overrides.keys))
+            })
+            .put("fontId", theme.fontId ?: "")
+            .put("languageKey", theme.languageKey.name)
+            .put("languageSymbol", theme.languageSymbol ?: "")
+            .apply {
+                theme.background?.let { put("background", it) }
+                theme.tone?.let { tone ->
+                    put("tone", JSONObject()
+                        .put("hue", tone.hue.toDouble())
+                        .put("saturation", tone.saturation.toDouble())
+                        .put("brightness", tone.brightness.toDouble()))
+                }
+                theme.gradient?.let { gradient ->
+                    put("gradient", JSONObject()
+                        .put("kind", gradient.kind.name)
+                        .put("angle", gradient.angle.toDouble())
+                        .put("centerX", gradient.centerX.toDouble())
+                        .put("centerY", gradient.centerY.toDouble())
+                        .apply { gradient.endColor?.let { put("endColor", it) } })
+                }
+                if (theme.suppressGradient) put("suppressGradient", true)
+            }
+
+        private fun encodeStyles(styles: Map<String, KeyStyle>) = JSONObject().apply {
+            styles.forEach { (name, style) ->
+                if (style.isEmpty()) return@forEach
+                put(name, JSONObject().apply {
+                    style.background?.let { put("background", it) }
+                    style.content?.let { put("content", it) }
+                    style.radius?.let { put("radius", it.toDouble()) }
+                })
+            }
+        }
+
+        /** Missing fields (older files) fall back to "inherit"; malformed values keep the rest of the theme. */
+        internal fun decodeThemeValue(value: JSONObject): UserTheme {
+            val overrides = value.optJSONObject("overrides")
+            val tone = value.optJSONObject("tone")?.let { raw ->
+                ThemeTone(
+                    hue = raw.optDouble("hue", 0.0).takeIf { it.isFinite() }?.toFloat() ?: 0f,
+                    saturation = raw.optDouble("saturation", 0.0).takeIf { it.isFinite() }?.toFloat() ?: 0f,
+                    brightness = raw.optDouble("brightness", 0.0).takeIf { it.isFinite() }?.toFloat() ?: 0f,
+                )
+            }
+            val gradient = value.optJSONObject("gradient")?.let { raw ->
+                ThemeGradient(
+                    kind = GradientKind.entries.firstOrNull { it.name == raw.optString("kind") } ?: GradientKind.LINEAR,
+                    angle = normalizeGradientAngle(
+                        raw.optDouble("angle", DEFAULT_GRADIENT_ANGLE.toDouble()).takeIf { it.isFinite() }?.toFloat()
+                            ?: DEFAULT_GRADIENT_ANGLE),
+                    centerX = (raw.optDouble("centerX", .5).takeIf { it.isFinite() }?.toFloat() ?: .5f).coerceIn(0f, 1f),
+                    centerY = (raw.optDouble("centerY", .5).takeIf { it.isFinite() }?.toFloat() ?: .5f).coerceIn(0f, 1f),
+                    endColor = raw.optInt("endColor", NO_COLOR).takeIf { it != NO_COLOR },
+                )
+            }
+            return UserTheme(
+                id = value.getString("id"),
+                name = value.getString("name"),
+                base = value.getString("base"),
+                overrides = ThemeOverrides(
+                    // A group this build does not know is skipped; the rest of the theme still loads.
+                    groups = decodeStyles(overrides?.optJSONObject("groups"))?.let { styles ->
+                        styles.mapNotNull { (name, style) ->
+                            KeyGroup.entries.firstOrNull { it.name == name }?.let { it to style }
+                        }.toMap()
+                    }.orEmpty(),
+                    keys = decodeStyles(overrides?.optJSONObject("keys")).orEmpty(),
+                ),
+                fontId = value.optString("fontId").takeIf(String::isNotEmpty),
+                // An unknown mode falls back to the default key instead of dropping the whole theme.
+                languageKey = value.optString("languageKey").takeIf(String::isNotEmpty)
+                    ?.let { raw -> LanguageKeyMode.entries.firstOrNull { it.name == raw } } ?: LanguageKeyMode.DEFAULT,
+                languageSymbol = value.optString("languageSymbol").takeIf(String::isNotEmpty),
+                background = value.optInt("background", NO_COLOR).takeIf { it != NO_COLOR },
+                tone = tone,
+                gradient = gradient,
+                suppressGradient = value.optBoolean("suppressGradient", false),
+            )
+        }
+
+        private fun decodeStyles(value: JSONObject?): Map<String, KeyStyle>? = value?.let { styles ->
+            styles.keys().asSequence().associateWith { name ->
+                styles.optJSONObject(name)?.let { style ->
+                    KeyStyle(
+                        background = style.optInt("background", NO_COLOR).takeIf { it != NO_COLOR },
+                        content = style.optInt("content", NO_COLOR).takeIf { it != NO_COLOR },
+                        radius = style.optDouble("radius", Double.NaN).takeIf { !it.isNaN() }?.toFloat()
+                            ?.coerceIn(0f, MAX_RADIUS_DP),
+                    )
+                } ?: KeyStyle()
+            }
+        }
+
+        internal fun validTheme(theme: UserTheme): Boolean {
+            if (!UserTheme.ID.matches(theme.id)) return false
+            if (theme.name.isBlank() || theme.name.length > UserTheme.MAX_NAME) return false
+            if (theme.base.isBlank()) return false
+            if (theme.overrides.keys.size > UserTheme.MAX_KEYS) return false
+            theme.tone?.let { if (!it.hue.isFinite() || !it.saturation.isFinite() || !it.brightness.isFinite()) return false }
+            theme.gradient?.let {
+                if (!it.angle.isFinite() || !it.centerX.isFinite() || !it.centerY.isFinite()) return false
+            }
+            // The radius is clamped when it is read, so an out-of-range value never costs the theme.
+            if (theme.languageKey == LanguageKeyMode.SYMBOL) {
+                val symbol = theme.languageSymbol ?: return false
+                if (symbol.isEmpty() || symbol.length > UserTheme.MAX_SYMBOL) return false
+            }
+            return theme.overrides.keys.keys.all { it.isNotEmpty() && it.length <= 4 }
+        }
 
         @Synchronized
         fun get(context: Context): KeyboardThemeStore =

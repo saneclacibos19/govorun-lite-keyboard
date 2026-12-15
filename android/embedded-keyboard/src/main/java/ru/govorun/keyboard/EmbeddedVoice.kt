@@ -47,6 +47,7 @@ interface KeyboardVoiceEditor {
     fun prepareVolumeHold(): PreparedVolumeHold?
     fun refreshKeyboardSettings()
     fun updateVoiceSpeech(active: Boolean)
+    fun updateVoiceSpeechLevel(level: Float) {}
     fun showDictationNotice(message: String)
     fun isRecordingEditor(editor: Long): Boolean
     fun beginDictationEditSession()
@@ -84,11 +85,12 @@ interface EmbeddedVoice : AutoCloseable {
     val phase: VoicePhase
     val active: Boolean
     val capturing: Boolean
+    val backgroundListening: Boolean get() = false
     fun setVisible(visible: Boolean)
     fun updateVolumeAvailability(available: Boolean)
     fun prepare(editor: Long)
     fun discardPreparation()
-    fun start(editor: Long, fixture: ByteArray? = null, trigger: DictationTrigger = DictationTrigger.TAP)
+    fun start(editor: Long, fixture: ByteArray? = null, trigger: DictationTrigger = DictationTrigger.TAP, voiceLevels: Boolean = false)
     val dictationStylingEnabled: Boolean? get() = null
     val displayedDictationStyling: Boolean? get() = dictationStylingEnabled
     val dictationStyleBlock: String? get() = null

@@ -6,7 +6,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.view.View
@@ -33,14 +33,14 @@ internal fun keyboardHaloReserve(resources: Resources, compact: Boolean) =
     if (compact) 0 else (40 * resources.displayMetrics.density).toInt()
 
 private class KeyboardWindowBackground(private val root: View, color: Int) : ColorDrawable(color) {
-    private var end: Int? = null
-    private var gradient: GradientDrawable? = null
+    private var gradientKey: ResolvedGradient? = null
+    private var gradient: Drawable? = null
 
-    fun update(start: Int, end: Int?) {
-        if (color == start && this.end == end) return
+    fun update(start: Int, gradient: ResolvedGradient?) {
+        if (color == start && gradientKey == gradient) return
         color = start
-        this.end = end
-        gradient = end?.let { keyboardThemeBackground(start, it, 0f) }
+        gradientKey = gradient
+        this.gradient = gradient?.let { keyboardThemeBackground(start, it.end, 0f, it) }
         invalidateSelf()
     }
 
@@ -67,10 +67,11 @@ internal fun keyboardWindowBackground(root: View, palette: Palette, compact: Boo
         )
         else -> color
     }
-    val end = if (compact || floating) null else keyboardTheme(root.context)?.gradientEnd(color)
+    val gradient = if (compact || floating) null
+        else Appearance.themeGradient(root.context)?.copy(start = fill)
     val background = root.background as? KeyboardWindowBackground
         ?: KeyboardWindowBackground(root, fill).also { root.background = it }
-    background.update(fill, end)
+    background.update(fill, gradient)
 }
 
 private fun compactDockMargin(root: View): Int =
@@ -173,7 +174,7 @@ internal fun configureKeyboardWindow(window: Window, background: Int, floating: 
     }
     val height = if (floating) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
     if (window.attributes.height != height) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height)
-    val bottom = keyboardTheme(window.context)?.gradientEnd(background) ?: background
+    val bottom = Appearance.themeGradient(window.context)?.end ?: background
     window.isNavigationBarContrastEnforced = false
     // On One UI, the default bar can be opaque even when the IME has already drawn behind it.
     if (samsungNavigation) window.navigationBarColor = Color.TRANSPARENT

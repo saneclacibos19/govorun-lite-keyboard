@@ -18,7 +18,7 @@ class KeyboardRecordingBar(
     private val animationEnded: () -> Unit = {},
 ) : View(context) {
     private val density = resources.displayMetrics.density
-    private val light = KeyboardRecordingLight(::invalidate)
+    private val light = KeyboardRecordingLight(::invalidate, density)
     private val nextLightFrame = Runnable { invalidate() }
     private val logo = requireNotNull(context.getDrawable(R.drawable.ic_govorun_bird)).mutate()
     private var origin = 0f
@@ -44,11 +44,14 @@ class KeyboardRecordingBar(
         light.render(visible, style, clock(), listening)
     internal fun setLightBounds(
         top: Int, rowHeight: Int, radius: Float, extendHalo: Boolean = false, vertical: Boolean = false,
+        equalizerWidth: Float = 0f,
     ) {
         this.vertical = vertical
-        light.layout((if (vertical) height else width).toFloat(), top.toFloat(), rowHeight.toFloat(), radius, extendHalo)
+        light.layout((if (vertical) height else width).toFloat(), top.toFloat(), rowHeight.toFloat(), radius, extendHalo,
+            equalizerWidth)
     }
     internal fun setSpeechActive(active: Boolean) = light.setSpeechActive(active, clock())
+    internal fun setSpeechLevel(level: Float) = light.setSpeechLevel(level, clock())
     internal fun setBirdOffset(offset: Float) {
         if (birdOffset == offset) return
         birdOffset = offset

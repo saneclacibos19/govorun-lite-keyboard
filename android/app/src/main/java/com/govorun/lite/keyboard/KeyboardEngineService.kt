@@ -94,6 +94,7 @@ class KeyboardEngineService : Service() {
             },
             ::insert,
             speech = { active -> send { speech(request, active) } },
+            speechLevel = { level -> send { speechLevel(request, level) } },
             haptic = { kind -> send { dictationHaptic(request, kind.ordinal) } },
             notice = { message -> send { showNotice(request, message) } },
         )
@@ -175,14 +176,14 @@ class KeyboardEngineService : Service() {
         override fun discardPreparation(client: IKeyboardClient) = onPeer(client) { session.discardPreparation() }
 
         override fun start(client: IKeyboardClient, request: Long, editor: Long, packageName: String, inputType: Int,
-            imeOptions: Int, fieldId: Int, fixture: ParcelFileDescriptor?, trigger: Int, style: String?) =
+            imeOptions: Int, fieldId: Int, fixture: ParcelFileDescriptor?, trigger: Int, style: String?, voiceLevels: Boolean) =
             onPeer(client, { fixture?.close() }) {
                 val source = DictationTrigger.entries.getOrNull(trigger) ?: run {
                     fixture?.close()
                     return@onPeer
                 }
                 this.request = request
-                session.start(editor, target(packageName, inputType, imeOptions, fieldId), fixture, source, style)
+                session.start(editor, target(packageName, inputType, imeOptions, fieldId), fixture, source, style, voiceLevels)
             }
 
         override fun stop(client: IKeyboardClient, request: Long, improve: Boolean) =

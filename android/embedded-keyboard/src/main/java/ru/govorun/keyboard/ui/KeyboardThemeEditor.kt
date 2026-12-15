@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package ru.govorun.keyboard.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,10 +30,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.product.ui.ProductTokens
 import com.product.ui.SettingsGradientSliderRow
+import com.product.ui.SettingsSection
+import com.product.ui.SettingsSliderRow
+import com.product.ui.SettingsSwitchRow
 import kotlin.math.roundToInt
 import ru.govorun.keyboard.Palette
 
@@ -60,7 +78,7 @@ internal fun ThemeStylePanel(
     // Sliders work from the colours the blocks had when they were picked, not from the colours they
     // get while the finger moves: otherwise every step would compound onto the previous one.
     // [revision] changes on every reset, so the sliders reopen on the inherited values at once.
-    val resetKey = target to revision
+    val resetKey = Triple(target, revision, palette)
     val backgroundStart = remember(resetKey) {
         units.associateWith { unit ->
             styleOf(overrides, unit).background ?: KeyPaintRoles.background(paintKey(unit), palette)
@@ -72,7 +90,7 @@ internal fun ThemeStylePanel(
         }
     }
     val singleGroup = target.groups.singleOrNull()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Xl)) {
         Text(
             when {
                 units.isEmpty() -> "Выберите клавишу"
@@ -80,9 +98,10 @@ internal fun ThemeStylePanel(
                 target.key != null -> "Клавиша «${target.key}»"
                 else -> "${units.size} ${blocksWord(units.size)}"
             },
+            Modifier.padding(horizontal = ProductTokens.Spacing.Lg).semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
         )
-        ColorSection(
+        HsvSection(
             title = "Фон клавиши",
             reference = units.firstOrNull()?.let(backgroundStart::getValue) ?: palette.key,
             resetKey = resetKey,
@@ -91,7 +110,7 @@ internal fun ThemeStylePanel(
             },
             onAbsolute = { color -> writeAll { unit -> styleOf(overrides, unit).withBackground(color) } },
         )
-        ColorSection(
+        HsvSection(
             title = "Содержимое клавиши",
             reference = units.firstOrNull()?.let(contentStart::getValue) ?: palette.text,
             resetKey = resetKey,
@@ -129,80 +148,236 @@ internal fun ThemeOverrides.hasOwn(target: ThemeTarget): Boolean =
     }
 
 /**
- * Hue, saturation, brightness, a one-shot contrast nudge and the same colour as HEX. Every block
- * receives the shift applied to its own colour, so two blocks never become one colour.
+ * Hue, saturation, brightness and optionally the same colour as HEX. [onShift] receives a shift
+ * from the colour the sliders opened on, so a block keeps its own shade while the panel moves it.
  */
 @Composable
-private fun ColorSection(
+internal fun HsvSection(
     title: String,
     reference: Int,
     resetKey: Any,
+    showHex: Boolean = true,
+    resetLabel: String = "Сбросить",
+    onReset: (() -> Unit)? = null,
     onShift: (shift: (Int) -> Int) -> Unit,
-    onAbsolute: (Int) -> Unit,
+    onAbsolute: ((Int) -> Unit)? = null,
 ) {
-    val start = remember(resetKey) { FloatArray(3).also { android.graphics.Color.colorToHSV(reference, it) } }
+    val startColor = remember(resetKey) { reference }
+    val start = remember(resetKey) { colorHsv(startColor) }
     var hue by remember(resetKey) { mutableFloatStateOf(start[0]) }
     var saturation by remember(resetKey) { mutableFloatStateOf(start[1]) }
     var brightness by remember(resetKey) { mutableFloatStateOf(start[2]) }
-    var hex by remember(resetKey) { mutableStateOf(hexOf(reference)) }
+    var hex by remember(resetKey) { mutableStateOf(hexOf(startColor)) }
+    val shift: (Int) -> Int = { from ->
+        shiftColor(from, hue - start[0], saturation - start[1], brightness - start[2])
+    }
     fun emit() {
-        val shift: (Int) -> Int = { from ->
-            shiftedColor(from, hue - start[0], saturation - start[1], brightness - start[2])
-        }
-        hex = hexOf(shift(reference))
+        hex = hexOf(shift(startColor))
         onShift(shift)
     }
     LaunchedEffect(reference) { hex = hexOf(reference) }
-    Text(title, style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(start = ProductTokens.Settings.RowInset))
-    // The track shows the whole range and the thumb takes the colour under the finger.
-    fun shade(h: Float, s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
-    val thumb = shade(hue, saturation, brightness)
-    SettingsGradientSliderRow("Оттенок", "${hue.roundToInt()}°", hue, 0f..360f, steps = 359,
-            stops = List(13) { step -> shade(step * 30f, saturation, brightness) }, thumbColor = thumb,
-    ) {
-        hue = it; emit()
-    }
-    SettingsGradientSliderRow("Насыщенность", "${(saturation * 100).roundToInt()}%", saturation, 0f..1f, steps = 99,
-            stops = listOf(shade(hue, 0f, brightness), shade(hue, 1f, brightness)), thumbColor = thumb,
-    ) {
-        saturation = it; emit()
-    }
-    SettingsGradientSliderRow("Яркость", "${(brightness * 100).roundToInt()}%", brightness, 0f..1f, steps = 99,
-            stops = listOf(shade(hue, saturation, 0f), shade(hue, saturation, 1f)), thumbColor = thumb,
-    ) {
-        brightness = it; emit()
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = ProductTokens.Settings.RowInset)) {
-        OutlinedTextField(
-                value = hex,
-                onValueChange = { typed ->
-                    hex = typed.uppercase()
-                    val parsed = parseHex(typed) ?: return@OutlinedTextField
-                    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(parsed, it) }
-                    hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
-                    // A typed colour is exact, so every picked block takes it as is.
-                    onAbsolute(parsed)
-                },
-                label = { Text("HEX") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(
+                start = ProductTokens.Spacing.Lg,
+                end = ProductTokens.Spacing.Lg,
+                bottom = ProductTokens.Spacing.Lg,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (onReset != null) TextButton(
+                onClick = onReset,
+                contentPadding = PaddingValues(horizontal = ProductTokens.Spacing.Lg),
+            ) { Text(resetLabel, style = MaterialTheme.typography.labelLarge) }
+        }
+        SettingsSection {
+            Column(Modifier.fillMaxWidth().padding(bottom = ProductTokens.Spacing.Lg)) {
+                // The track shows the whole range and the thumb takes the colour under the finger.
+                fun shade(h: Float, s: Float, v: Float) = Color(hsvColor(h, s, v))
+                val thumb = shade(hue, saturation, brightness)
+                SettingsGradientSliderRow("Оттенок", "${hue.roundToInt()}°", hue, 0f..360f, steps = 359,
+                        stops = List(13) { step -> shade(step * 30f, saturation, brightness) }, thumbColor = thumb,
+                ) {
+                    hue = it; emit()
+                }
+                SettingsGradientSliderRow("Насыщенность", "${(saturation * 100).roundToInt()}%", saturation, 0f..1f, steps = 99,
+                        stops = listOf(shade(hue, 0f, brightness), shade(hue, 1f, brightness)), thumbColor = thumb,
+                ) {
+                    saturation = it; emit()
+                }
+                SettingsGradientSliderRow("Яркость", "${(brightness * 100).roundToInt()}%", brightness, 0f..1f, steps = 99,
+                        stops = listOf(shade(hue, saturation, 0f), shade(hue, saturation, 1f)), thumbColor = thumb,
+                ) {
+                    brightness = it; emit()
+                }
+                if (showHex && onAbsolute != null) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = ProductTokens.Settings.RowInset),
+                ) {
+                    OutlinedTextField(
+                        value = hex,
+                        onValueChange = { typed ->
+                            hex = typed.uppercase()
+                            val parsed = parseHex(typed) ?: return@OutlinedTextField
+                            val hsv = colorHsv(parsed)
+                            hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
+                            // A typed colour is exact, so it is taken as is.
+                            onAbsolute(parsed)
+                        },
+                        label = { Text("HEX") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
     }
 }
 
-/** Moves one block's own colour by the panel's shifts; the shade it had relative to others stays. */
-private fun shiftedColor(
-    start: Int,
-    hueDelta: Float,
-    saturationDelta: Float,
-    brightnessDelta: Float,
-): Int {
-    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(start, it) }
-    val hue = ((hsv[0] + hueDelta) % 360f + 360f) % 360f
-    val saturation = (hsv[1] + saturationDelta).coerceIn(0f, 1f)
-    val brightness = (hsv[2] + brightnessDelta).coerceIn(0f, 1f)
-    return android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness))
+/** Edits the panel background override; reset hands the panel back to the base colour. */
+@Composable
+internal fun ThemeBackgroundSection(
+    background: Int?,
+    reference: Int,
+    resetKey: Any,
+    onChange: (Int?) -> Unit,
+) {
+    val start = remember(resetKey) { background ?: reference }
+    HsvSection(
+        title = "Фон клавиатуры",
+        reference = start,
+        resetKey = resetKey,
+        resetLabel = "Сбросить фон",
+        onReset = if (background != null) ({ onChange(null) }) else null,
+        onShift = { shift -> onChange(shift(start)) },
+        onAbsolute = { onChange(it) },
+    )
+}
+
+/** One global HSV shift recolours every base palette colour, like the block editor does for keys. */
+@Composable
+internal fun ThemeToneSection(
+    baseBackground: Int,
+    tone: ThemeTone?,
+    resetKey: Any,
+    onChange: (ThemeTone?) -> Unit,
+) {
+    val start = remember(resetKey) {
+        val hsv = toneTargetHsv(baseBackground, tone)
+        hsvColor(hsv[0], hsv[1], hsv[2])
+    }
+    HsvSection(
+        title = "Все элементы",
+        reference = start,
+        resetKey = resetKey,
+        showHex = false,
+        resetLabel = "Сбросить цвет",
+        onReset = if (tone != null) ({ onChange(null) }) else null,
+        onShift = { shift ->
+            val target = colorHsv(shift(start))
+            onChange(toneForHsv(baseBackground, target))
+        },
+    )
+}
+
+private val gradientAnglePresets = listOf(0f, 15f, 45f, 60f, 90f, 135f, 180f, 270f)
+
+/**
+ * Background gradient controls shared by both editor modes. Start is the panel background, so it
+ * is shown as a swatch; the end colour and shape are editable while the gradient is on.
+ */
+@Composable
+internal fun ThemeGradientEditor(
+    gradient: ThemeGradient,
+    enabled: Boolean,
+    startColor: Int,
+    endColor: Int,
+    resetKey: Any,
+    onEnabledChange: (Boolean) -> Unit,
+    onChange: (ThemeGradient) -> Unit,
+) {
+    SettingsSection("Градиент фона") {
+        SettingsSwitchRow("Включить градиент", checked = enabled, onCheckedChange = onEnabledChange)
+        if (!enabled) return@SettingsSection
+        Column(Modifier.fillMaxWidth().padding(bottom = ProductTokens.Spacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
+            val kinds = listOf(GradientKind.LINEAR to "Линейный", GradientKind.RADIAL to "Радиальный")
+            SingleChoiceSegmentedButtonRow(
+                Modifier.fillMaxWidth().padding(horizontal = ProductTokens.Settings.RowInset),
+            ) {
+                kinds.forEachIndexed { index, (kind, label) ->
+                    SegmentedButton(
+                        selected = gradient.kind == kind,
+                        onClick = { onChange(gradient.copy(kind = kind)) },
+                        shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
+                        icon = {},
+                    ) { Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+            if (gradient.kind == GradientKind.LINEAR) {
+                val angle = normalizeGradientAngle(gradient.angle).coerceAtMost(359f)
+                SettingsSliderRow(
+                    title = "Угол",
+                    valueText = "${angle.roundToInt()}°",
+                    value = angle,
+                    range = 0f..359f,
+                    steps = 358,
+                ) { onChange(gradient.copy(angle = it)) }
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = ProductTokens.Settings.RowInset),
+                    horizontalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Md),
+                    verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Sm),
+                ) {
+                    gradientAnglePresets.forEach { preset ->
+                        FilterChip(
+                            selected = angle.roundToInt() == preset.roundToInt(),
+                            onClick = { onChange(gradient.copy(angle = preset)) },
+                            label = { Text("${preset.roundToInt()}°") },
+                        )
+                    }
+                }
+            } else {
+                SettingsSliderRow(
+                    title = "Центр X",
+                    valueText = "${(gradient.centerX * 100).roundToInt()}%",
+                    value = gradient.centerX,
+                    range = 0f..1f,
+                    steps = 99,
+                ) { onChange(gradient.copy(centerX = it)) }
+                SettingsSliderRow(
+                    title = "Центр Y",
+                    valueText = "${(gradient.centerY * 100).roundToInt()}%",
+                    value = gradient.centerY,
+                    range = 0f..1f,
+                    steps = 99,
+                ) { onChange(gradient.copy(centerY = it)) }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = ProductTokens.Settings.RowInset),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Md),
+            ) {
+                Box(Modifier.size(20.dp).clip(CircleShape).background(Color(startColor)))
+                Text("Начало — фон клавиатуры", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (enabled) {
+        val endStart = remember(resetKey) { endColor }
+        HsvSection(
+            title = "Конечный цвет",
+            reference = endStart,
+            resetKey = resetKey,
+            onShift = { shift -> onChange(gradient.copy(endColor = shift(endStart))) },
+            onAbsolute = { onChange(gradient.copy(endColor = it)) },
+        )
+    }
 }
 
 private fun blocksWord(count: Int): String {

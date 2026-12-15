@@ -18,6 +18,8 @@ import android.view.animation.PathInterpolator
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.ColorUtils
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import ru.govorun.keyboard.Palette
@@ -26,19 +28,64 @@ internal const val KEY_RECORDING_EFFECT = "recording_effect"
 internal const val KEYBOARD_HAZE_FRAME_DELAY_MS = 32L
 private const val LIGHT_RECORDING_SURFACE_LUMINANCE = .4f
 
-internal enum class RecordingHaze(val key: String, val label: String, val strength: Float) {
-    OFF("bird", "Выключена", 0f),
-    WEAK("haze", "Слабая", .5f),
-    MAXIMUM("bright", "Максимальная", 1f),
+internal enum class RecordingEffect(val key: String, val label: String, val strength: Float) {
+    OFF("bird", "Без эффекта", 0f),
+    WEAK("haze", "Слабая дымка", .5f),
+    MAXIMUM("bright", "Максимальная дымка", 1f),
+    EQUALIZER("equalizer", "Эквалайзер", 1f),
 }
 
-internal fun SharedPreferences.recordingHaze(): RecordingHaze {
+internal fun SharedPreferences.recordingEffect(): RecordingEffect {
     val key = getString(KEY_RECORDING_EFFECT, null)
-    return RecordingHaze.entries.firstOrNull { it.key == key } ?: RecordingHaze.MAXIMUM
+    return RecordingEffect.entries.firstOrNull { it.key == key } ?: RecordingEffect.MAXIMUM
 }
 
-internal fun SharedPreferences.Editor.setRecordingHaze(level: RecordingHaze) =
-    putString(KEY_RECORDING_EFFECT, level.key)
+internal fun SharedPreferences.Editor.setRecordingEffect(effect: RecordingEffect) =
+    putString(KEY_RECORDING_EFFECT, effect.key)
+
+internal const val EQUALIZER_BAR_WIDTH_DP = 3f
+internal const val EQUALIZER_BAR_GAP_DP = 3f
+internal const val EQUALIZER_MAX_BARS = 15
+internal const val EQUALIZER_IDLE_LEVEL = .12f
+internal const val VOICE_ATTACK_MS = 55f
+internal const val VOICE_RELEASE_MS = 300f
+
+/** Odd count of caps that fits in the free header width, capped for a compact waveform. */
+internal fun equalizerBarCount(maxWidth: Float, density: Float): Int {
+    val bar = EQUALIZER_BAR_WIDTH_DP * density
+    val gap = EQUALIZER_BAR_GAP_DP * density
+    val fit = ((maxWidth + gap) / (bar + gap)).toInt().coerceAtMost(EQUALIZER_MAX_BARS)
+    val odd = if (fit % 2 == 0) fit - 1 else fit
+    return odd.coerceAtLeast(1)
+}
+
+/**
+ * Mirror-symmetric bar heights in 0..1 around a taller centre, driven by normalized voice level.
+ * Silence keeps only a small idle motion.
+ */
+internal fun equalizerBars(count: Int, phase: Float, level: Float): FloatArray {
+    if (count <= 0) return FloatArray(0)
+    val energy = EQUALIZER_IDLE_LEVEL + (1f - EQUALIZER_IDLE_LEVEL) * level.coerceIn(0f, 1f)
+    val center = (count - 1) / 2f
+    return FloatArray(count) { index ->
+        val offset = abs(index - center)
+        val falloff = if (center > 0f) offset / center else 0f
+        val envelope = (1f - .88f * falloff * falloff).coerceAtLeast(.10f)
+        val wobble = (.62f + .26f * sin(phase * 7f + offset * 1.37f) +
+            .12f * sin(phase * 13f - offset * .83f + 1.2f)).coerceIn(.30f, 1f)
+        (envelope * wobble * energy).coerceIn(.02f, 1f)
+    }
+}
+
+/** Fast attack, slow release: bars follow speech quickly and relax smoothly in silence. */
+internal fun smoothVoiceLevel(previous: Float, target: Float, elapsedMs: Long): Float {
+    val from = previous.coerceIn(0f, 1f)
+    val to = target.coerceIn(0f, 1f)
+    if (elapsedMs <= 0L) return from
+    val tau = if (to > from) VOICE_ATTACK_MS else VOICE_RELEASE_MS
+    val fraction = 1f - exp(-elapsedMs.toFloat() / tau)
+    return (from + (to - from) * fraction).coerceIn(0f, 1f)
+}
 
 /** Separate the toolbar from the key area with a tone from the keyboard palette. */
 internal fun keyboardToolbarTint(palette: Palette, contours: Boolean): Int =
@@ -50,7 +97,7 @@ internal fun keyboardRecordingSurface(start: Int, end: Int?, foreground: Int, ti
     return if (ColorUtils.calculateContrast(foreground, last) < ColorUtils.calculateContrast(foreground, first)) last else first
 }
 
-internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
+internal class KeyboardRecordingLight(private val invalidate: () -> Unit, private val density: Float = 1f) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
     private val bounds = RectF()
@@ -62,15 +109,20 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
     private var wideWash: Shader? = null
     private var style: Style? = null
     private var radius = 0f
+    private var equalizerWidth = 0f
     private var waveColor = Color.TRANSPARENT
+    private var barColor = Color.TRANSPARENT
     private var maximumAlpha = 0
     private var visible = false
     private var startedAt: Long? = null
     private var speechActive = false
     private var speechFrom = 0f
     private var speechAt = 0L
+    private var voiceTarget = 0f
+    private var voiceSmoothed = 0f
+    private var voiceAt: Long? = null
 
-    data class Style(val color: Int, val surface: Int, val foreground: Int, val birdInk: Int, val haze: RecordingHaze)
+    data class Style(val color: Int, val surface: Int, val foreground: Int, val birdInk: Int, val effect: RecordingEffect)
 
     fun render(visible: Boolean, next: Style, now: Long, listening: Boolean = visible): Int {
         val styleChanged = style != next
@@ -85,6 +137,11 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
                 hsl[2] = (hsl[2] - .19f).coerceAtLeast(minOf(.30f, hsl[2]))
                 ColorUtils.HSLToColor(hsl)
             } else next.color
+            // Warm built-in themes can keep the accent close to the panel; bars move toward the ink
+            // just enough for a 3:1 graphical contrast while keeping the accent's hue.
+            barColor = if (ColorUtils.calculateContrast(waveColor, next.surface) >= 3.0) waveColor
+            else (1..10).asSequence().map { ColorUtils.blendARGB(waveColor, next.foreground, it / 10f) }
+                .firstOrNull { ColorUtils.calculateContrast(it, next.surface) >= 3.0 } ?: next.foreground
             val transparent = ColorUtils.setAlphaComponent(waveColor, 0)
             val colors = intArrayOf(transparent, waveColor, transparent)
             wash = LinearGradient(0f, -1f, 0f, 1f, colors, null, Shader.TileMode.CLAMP)
@@ -95,7 +152,8 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
                 PorterDuff.Mode.DST_IN,
             )
             val birdContrast = minOf(3.0, ColorUtils.calculateContrast(next.birdInk, next.surface))
-            var safeAlpha = if (light) 255 else 220
+            val fullAlpha = if (light) 255 else 220
+            var safeAlpha = fullAlpha
             while (safeAlpha > 0) {
                 val peak = blend(next.surface, safeAlpha)
                 if (ColorUtils.calculateContrast(next.foreground, peak) >= 4.5 &&
@@ -104,9 +162,12 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
             }
             // Both brightness levels use the same theme-specific contrast limit.
             val baseline = if (light) .10f else .33f
-            maximumAlpha = (safeAlpha * (baseline + (1f - baseline) * next.haze.strength)).roundToInt()
+            // Bars stay in the free space beside the bird and never cover the caption, so they are
+            // drawn opaque: the 3:1 bar colour chosen above is exactly what appears on the panel.
+            maximumAlpha = if (next.effect == RecordingEffect.EQUALIZER) 255
+                else (safeAlpha * (baseline + (1f - baseline) * next.effect.strength)).roundToInt()
         }
-        if (visible && Build.VERSION.SDK_INT >= 33) {
+        if (visible && Build.VERSION.SDK_INT >= 33 && next.effect != RecordingEffect.EQUALIZER) {
             val cached = haze
             if (cached == null) haze = KeyboardHazeShader().apply { setColor(waveColor, maximumAlpha / 255f) }
             else if (styleChanged || !this.visible) cached.setColor(waveColor, maximumAlpha / 255f)
@@ -120,10 +181,12 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
     private fun blend(surface: Int, alpha: Int) =
         ColorUtils.compositeColors(ColorUtils.setAlphaComponent(waveColor, alpha), surface)
 
-    fun layout(width: Float, top: Float, height: Float, radius: Float, extendHalo: Boolean = false) {
+    fun layout(width: Float, top: Float, height: Float, radius: Float, extendHalo: Boolean = false,
+        equalizerWidth: Float = 0f) {
         bounds.set(0f, top, width, top + height)
         if (extendHalo) above.set(0f, top - height * .55f, width, top) else above.setEmpty()
         this.radius = radius
+        this.equalizerWidth = equalizerWidth
         clip.reset()
         clip.addRoundRect(bounds, radius, radius, Path.Direction.CW)
     }
@@ -134,6 +197,18 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
         speechAt = now
         speechActive = active
         invalidate()
+    }
+
+    fun setSpeechLevel(level: Float, now: Long) {
+        voiceSmoothed = currentVoice(now)
+        voiceAt = now
+        voiceTarget = level.coerceIn(0f, 1f)
+        invalidate()
+    }
+
+    private fun currentVoice(now: Long): Float {
+        val at = voiceAt ?: return voiceTarget
+        return smoothVoiceLevel(voiceSmoothed, voiceTarget, now - at)
     }
 
     private fun speechLevel(now: Long): Float {
@@ -151,6 +226,11 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
         val elapsed = (now - (start ?: now)).coerceAtLeast(0)
         val phase = if (motion) ((elapsed % 5_800) * 2 * PI / 5_800).toFloat() else 0f
         val voice = if (motion) speechLevel(now) else 0f
+        if (style?.effect == RecordingEffect.EQUALIZER) {
+            val level = if (motion) currentVoice(now) else voiceTarget
+            drawEqualizer(canvas, phase, level)
+            return motion
+        }
         val renderer = haze
         if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && renderer != null) {
             renderer.draw(canvas, bounds, above, radius, birdX, centerY, phase, voice)
@@ -174,6 +254,30 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
         return motion
     }
 
+    /** A compact, centred waveform like a recording equalizer; the bird stays in its own slot. */
+    private fun drawEqualizer(canvas: Canvas, phase: Float, level: Float) {
+        val d = density
+        val barWidth = EQUALIZER_BAR_WIDTH_DP * d
+        val gap = EQUALIZER_BAR_GAP_DP * d
+        val limit = if (equalizerWidth > 0f) equalizerWidth else bounds.width() * .30f
+        val count = equalizerBarCount(limit, d)
+        val heights = equalizerBars(count, phase, level)
+        val run = count * barWidth + (count - 1) * gap
+        val left = bounds.centerX() - run / 2f
+        val minHeight = 4f * d
+        val maxHeight = minOf(bounds.height() * .46f, 22f * d)
+        paint.shader = null
+        paint.color = barColor
+        paint.alpha = maximumAlpha
+        val middle = bounds.centerY()
+        for (i in 0 until count) {
+            val height = minHeight + (maxHeight - minHeight) * heights[i]
+            val x = left + i * (barWidth + gap)
+            canvas.drawRoundRect(x, middle - height / 2f, x + barWidth, middle + height / 2f,
+                barWidth / 2f, barWidth / 2f, paint)
+        }
+    }
+
     private fun drawGradient(canvas: Canvas, shader: Shader?, width: Float, height: Float, x: Float, y: Float,
         alpha: Float, tilt: Float = 0f) {
         matrix.setScale(width, height)
@@ -191,6 +295,9 @@ internal class KeyboardRecordingLight(private val invalidate: () -> Unit) {
         speechActive = false
         speechFrom = 0f
         speechAt = 0L
+        voiceTarget = 0f
+        voiceSmoothed = 0f
+        voiceAt = null
     }
 }
 

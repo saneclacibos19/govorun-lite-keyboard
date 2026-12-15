@@ -72,8 +72,8 @@ android {
         applicationId = "com.govorun.lite"
         minSdk = 31
         targetSdk = 35
-        versionCode = 474
-        versionName = "2.2.32"
+        versionCode = 475
+        versionName = "2.2.33"
         buildConfigField("String", "BUILD_ID", "\"$buildId\"")
         buildConfigField("String", "ACCOUNT_API_URL", "\"$accountApiUrl\"")
         buildConfigField("String", "NOTIFICATIONS_API_URL", "\"$notificationsApiUrl\"")
@@ -181,6 +181,7 @@ dependencies {
     // sherpa-onnx v2.0.3: Silero VAD, sharing ONNX Runtime 1.28.2 with GigaAM v4.
     // AAR must be present at app/libs/sherpa-onnx.aar — see scripts/download-sherpa-onnx.sh.
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Optional build customization supplied explicitly by the caller.
