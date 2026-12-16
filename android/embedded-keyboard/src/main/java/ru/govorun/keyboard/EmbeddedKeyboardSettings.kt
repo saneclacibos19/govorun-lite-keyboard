@@ -94,7 +94,8 @@ class SetupActivity : ComponentActivity() {
     }
 
     private data class Options(val mode: String, val color: String, val numbers: Boolean, val borders: Boolean,
-        val vibration: Boolean, val dictationVibration: Boolean, val vibrationBlock: KeyboardVibrationBlock?,
+        val vibration: Boolean, val vibrationStrength: KeyboardVibrationStrength,
+        val dictationVibration: Boolean, val vibrationBlock: KeyboardVibrationBlock?,
         val learning: Boolean, val wordSwipe: Boolean, val trail: TrailStyle,
         val height: Int, val font: Int, val weight: Int, val cursor: Boolean, val gestureDelete: Boolean, val gestureDeleteAcceleration: Boolean, val autoCaps: Boolean,
         val doubleSpacePeriod: Boolean, val longPressDigits: Boolean, val digitHints: Boolean, val symbolHints: Boolean, val sound: Boolean,
@@ -155,7 +156,7 @@ class SetupActivity : ComponentActivity() {
 
     private fun readOptions() = Options(prefs.getString("mode", "system").orEmpty(), prefs.getString("color", "dynamic").orEmpty(),
         prefs.getBoolean("numbers", false), prefs.getBoolean("borders", true), prefs.keyboardVibrationEnabled(),
-        prefs.keyboardDictationVibrationEnabled(), keyboardVibrationBlock(),
+        prefs.keyboardVibrationStrength(), prefs.keyboardDictationVibrationEnabled(), keyboardVibrationBlock(),
         prefs.getBoolean("learn_words", true),
         prefs.getBoolean(KeyboardPreferences.WORD_SWIPE, true),
         TrailStyle.from(prefs.getString(TrailStyle.PREF, null)),
@@ -241,7 +242,8 @@ class SetupActivity : ComponentActivity() {
                                 when (section) {
                                     null -> settingsHome { route = it.name }
                                     Section.SOUND -> KeyboardSoundSettings(
-                                        values.sound, values.vibration, values.dictationVibration, values.vibrationBlock, ::save,
+                                        values.sound, values.vibration, values.vibrationStrength,
+                                        values.dictationVibration, values.vibrationBlock, ::save,
                                     )
                                     Section.TOOLBAR -> toolbar(values) { editedShortcut = it }
                                     Section.SECURITY -> security(values)

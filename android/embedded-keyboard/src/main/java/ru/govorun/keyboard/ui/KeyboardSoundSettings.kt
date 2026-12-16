@@ -8,29 +8,38 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.SpeakerHigh
 import com.adamglin.phosphoricons.regular.Vibrate
+import com.product.ui.ProductChoiceSheet
 import com.product.ui.SettingsCells
 import com.product.ui.SettingsLinkRow
 import com.product.ui.SettingsSwitchRow
 import ru.govorun.keyboard.KEY_DICTATION_VIBRATION
 import ru.govorun.keyboard.KEY_VIBRATION
+import ru.govorun.keyboard.KEY_VIBRATION_STRENGTH
 import ru.govorun.keyboard.KeyboardVibrationBlock
+import ru.govorun.keyboard.KeyboardVibrationStrength
 import ru.govorun.keyboard.R
 
 @Composable
 internal fun KeyboardSoundSettings(
     keySound: Boolean,
     keyVibration: Boolean,
+    vibrationStrength: KeyboardVibrationStrength,
     dictationVibration: Boolean,
     vibrationBlock: KeyboardVibrationBlock?,
     save: (SharedPreferences.Editor.() -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
+    var choosingStrength by remember { mutableStateOf(false) }
     SettingsCells(1, title = "Звук") {
         SettingsSwitchRow(
             title = "Звук клавиш",
@@ -40,20 +49,26 @@ internal fun KeyboardSoundSettings(
             icon = PhosphorIcons.Regular.SpeakerHigh,
         )
     }
-    SettingsCells(3, title = "Вибрация") { index ->
-        when (index) {
-            0 -> SettingsSwitchRow(
+    SettingsCells(if (keyVibration) 4 else 3, title = "Вибрация") { index ->
+        when {
+            index == 0 -> SettingsSwitchRow(
                 title = "Вибрация птички",
                 summary = "Подтверждает начало записи при нажатии или удержании.",
                 checked = dictationVibration,
                 onCheckedChange = { value -> save { putBoolean(KEY_DICTATION_VIBRATION, value) } },
                 icon = PhosphorIcons.Regular.Vibrate,
             )
-            1 -> SettingsSwitchRow(
+            index == 1 -> SettingsSwitchRow(
                 title = "Вибрация клавиш",
                 checked = keyVibration,
                 onCheckedChange = { value -> save { putInt(KEY_VIBRATION, if (value) 12 else 0) } },
                 icon = PhosphorIcons.Regular.Vibrate,
+            )
+            index == 2 && keyVibration -> SettingsLinkRow(
+                title = "Сила вибрации",
+                value = vibrationStrength.label,
+                icon = PhosphorIcons.Regular.Vibrate,
+                onClick = { choosingStrength = true },
             )
             else -> SettingsLinkRow(
                 title = "Настройки вибрации Android",
@@ -66,6 +81,16 @@ internal fun KeyboardSoundSettings(
                 onClick = { context.openVibrationSettings() },
             )
         }
+    }
+    if (choosingStrength) {
+        ProductChoiceSheet(
+            title = "Сила вибрации",
+            selected = vibrationStrength,
+            options = KeyboardVibrationStrength.entries,
+            optionLabel = { it.label },
+            onSelected = { strength -> save { putString(KEY_VIBRATION_STRENGTH, strength.name) } },
+            onDismissRequest = { choosingStrength = false },
+        )
     }
 }
 

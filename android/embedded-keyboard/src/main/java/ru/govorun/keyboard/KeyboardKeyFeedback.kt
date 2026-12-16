@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -15,6 +16,7 @@ import android.view.View
 import ru.govorun.keyboard.ui.KeyboardPreferences
 
 internal const val KEY_VIBRATION = "vibration"
+internal const val KEY_VIBRATION_STRENGTH = "vibration_strength"
 internal const val KEY_DICTATION_VIBRATION = "dictation_vibration"
 
 private const val SYSTEM_KEYBOARD_VIBRATION = "keyboard_vibration_enabled"
@@ -23,10 +25,37 @@ private const val SYSTEM_TOUCH_VIBRATION_INTENSITY = "haptic_feedback_intensity"
 // Android 16+ uses this platform value for IME feedback. It is absent from the public SDK stubs.
 private const val USAGE_IME_FEEDBACK = 0x52
 
+internal enum class KeyboardVibrationStrength(
+    val label: String,
+    internal val amplitude: Int = 0,
+    internal val durationMs: Long = 0L,
+) {
+    MEDIUM("Средняя"),
+    WEAK("Слабая", amplitude = 255, durationMs = 16L),
+}
+
+internal fun keyboardVibrationStrengthOf(stored: String?): KeyboardVibrationStrength = when (stored) {
+    "MEDIUM" -> KeyboardVibrationStrength.MEDIUM
+    // Both old non-default choices become "Слабая"; "STRONG" keeps its vibration.
+    "WEAK", "STRONG" -> KeyboardVibrationStrength.WEAK
+    else -> KeyboardVibrationStrength.MEDIUM
+}
+
 internal fun SharedPreferences.keyboardVibrationEnabled() = getInt(KEY_VIBRATION, 0) > 0
+internal fun SharedPreferences.keyboardVibrationStrength() =
+    keyboardVibrationStrengthOf(getString(KEY_VIBRATION_STRENGTH, null))
 internal fun SharedPreferences.keyboardDictationVibrationEnabled() = getBoolean(KEY_DICTATION_VIBRATION, true)
 
 internal enum class KeyboardVibrationBlock { DEVICE, KEYS }
+
+// Avoid system-setting binder reads on every key; a change in Android settings applies within a second.
+@Volatile private var cachedVibrationBlock: Pair<Long, KeyboardVibrationBlock?>? = null
+
+private fun Context.keyboardVibrationBlockCached(): KeyboardVibrationBlock? {
+    val now = SystemClock.elapsedRealtime()
+    cachedVibrationBlock?.takeIf { now - it.first in 0L..1000L }?.let { return it.second }
+    return keyboardVibrationBlock().also { cachedVibrationBlock = now to it }
+}
 
 internal fun Context.keyboardVibrationBlock(): KeyboardVibrationBlock? {
     if (readVibrationSetting("vibrate_on") == 0) return KeyboardVibrationBlock.DEVICE
@@ -109,9 +138,17 @@ internal fun Context.playKeyboardKeySound(value: String) {
 }
 
 internal fun View.performKeyboardHaptic() {
-    if (!Appearance.prefs(context).keyboardVibrationEnabled()) return
-    // In an IME window Android applies the keyboard vibration settings to this effect.
-    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
+    val prefs = Appearance.prefs(context)
+    if (!prefs.keyboardVibrationEnabled()) return
+    val strength = prefs.keyboardVibrationStrength()
+    if (strength == KeyboardVibrationStrength.MEDIUM) {
+        // In an IME window Android applies the keyboard vibration settings to this effect.
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
+        return
+    }
+    if (!isShown || !isHapticFeedbackEnabled || context.keyboardVibrationBlockCached() != null) return
+    val usage = if (Build.VERSION.SDK_INT >= 36) USAGE_IME_FEEDBACK else VibrationAttributes.USAGE_TOUCH
+    context.vibrateKeyboard(VibrationEffect.createOneShot(strength.durationMs, strength.amplitude), usage)
 }
 
 fun View.performKeyboardDictationHaptic(haptic: KeyboardDictationHaptic) {
@@ -127,18 +164,19 @@ private fun View.playKeyboardHaptic(type: Int, effect: Int) {
     if (!isShown || !isHapticFeedbackEnabled) return
     val keyboardVibration = context.systemKeyboardVibration()
     if (keyboardVibration != null) {
-        if (keyboardVibration > 0) context.vibrateKeyboardEffect(effect, USAGE_IME_FEEDBACK)
+        if (keyboardVibration > 0) {
+            context.vibrateKeyboard(VibrationEffect.createPredefined(effect), USAGE_IME_FEEDBACK)
+        }
         return
     }
     if (performHapticFeedback(type)) return
     if (Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
-    context.vibrateKeyboardEffect(effect, VibrationAttributes.USAGE_TOUCH)
+    context.vibrateKeyboard(VibrationEffect.createPredefined(effect), VibrationAttributes.USAGE_TOUCH)
 }
 
-private fun Context.vibrateKeyboardEffect(effectId: Int, usage: Int) {
+private fun Context.vibrateKeyboard(effect: VibrationEffect, usage: Int) {
     val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
     if (!vibrator.hasVibrator()) return
-    val effect = VibrationEffect.createPredefined(effectId)
     if (Build.VERSION.SDK_INT >= 33) {
         vibrator.vibrate(effect, VibrationAttributes.createForUsage(usage))
     } else {
