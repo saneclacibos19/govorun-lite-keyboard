@@ -72,8 +72,8 @@ android {
         applicationId = "com.govorun.lite"
         minSdk = 31
         targetSdk = 35
-        versionCode = 475
-        versionName = "2.2.33"
+        versionCode = 597
+        versionName = "2.3.2"
         buildConfigField("String", "BUILD_ID", "\"$buildId\"")
         buildConfigField("String", "ACCOUNT_API_URL", "\"$accountApiUrl\"")
         buildConfigField("String", "NOTIFICATIONS_API_URL", "\"$notificationsApiUrl\"")
