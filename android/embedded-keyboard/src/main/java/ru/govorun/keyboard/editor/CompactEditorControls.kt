@@ -58,7 +58,9 @@ internal class CompactEditorKeyGesture(
     private var downX = 0f
     private var downY = 0f
     private var dragAllowed = false
+    private var stepped = false
     private var words: Float? = null
+    private val swipeDelete = WordDeleteDrag()
 
     var clickingFromTouch = false
         private set
@@ -66,6 +68,7 @@ internal class CompactEditorKeyGesture(
     private var pressedView: View? = null
     private val repeat = begin?.let {
         BackspaceRepeat(Handler(Looper.getMainLooper()), it) {
+            if (!held) pressedView?.let(::keyFeedback)
             held = true
             pressedView?.parent?.requestDisallowInterceptTouchEvent(true)
         }
@@ -81,10 +84,9 @@ internal class CompactEditorKeyGesture(
                 downX = event.rawX
                 downY = event.rawY
                 dragAllowed = canDrag()
+                stepped = dragAllowed && Appearance.prefs(view.context).getBoolean(ru.govorun.keyboard.ui.KeyboardPreferences.STEPPED_DELETE, false)
                 pressedView = view
                 view.isPressed = true
-                view.context.playKeyboardKeySound(key)
-                view.performKeyboardHaptic()
                 repeat?.start()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -102,6 +104,7 @@ internal class CompactEditorKeyGesture(
                 clear(view)
                 if (count != null) finishWords(count > 0)
                 if (tap) {
+                    keyFeedback(view)
                     clickingFromTouch = true
                     try { view.performClick() } finally { clickingFromTouch = false }
                 }
@@ -113,11 +116,15 @@ internal class CompactEditorKeyGesture(
 
     private fun updateDrag(view: View, event: MotionEvent): Boolean {
         if (!dragAllowed || held) return false
-        val amount = deletionDragWordAmount(downX - event.rawX, event.rawY - downY,
-            view.resources.displayMetrics.density, words != null) ?: return false
+        val density = view.resources.displayMetrics.density
+        val left = downX - event.rawX
+        val vertical = event.rawY - downY
+        val amount = if (stepped) swipeDelete.update(left, vertical, density)?.toFloat() ?: return false
+            else deletionDragWordAmount(left, vertical, density, words != null) ?: return false
         if (words == null) {
             repeat?.stop()
             view.parent?.requestDisallowInterceptTouchEvent(true)
+            keyFeedback(view)
         }
         if (amount != words) {
             words = amount
@@ -132,17 +139,23 @@ internal class CompactEditorKeyGesture(
         if (dragging) finishWords(false)
     }
 
+    private fun keyFeedback(view: View) {
+        view.context.playKeyboardKeySound(key)
+        view.performKeyboardHaptic()
+    }
+
     private fun clear(view: View) {
         repeat?.stop()
         if (pressedView === view && (held || words != null)) view.parent?.requestDisallowInterceptTouchEvent(false)
         words = null
+        swipeDelete.reset()
         dragAllowed = false
         pressedView = null
         view.isPressed = false
     }
 }
 
-internal fun KeyboardHeader.playedCompactKeyOnContact(key: String) = when (key) {
+internal fun KeyboardHeader.playedCompactKeySound(key: String) = when (key) {
     "⌫" -> deleteGesture.clickingFromTouch
     "↵" -> enterGesture.clickingFromTouch
     else -> false
@@ -154,7 +167,7 @@ internal fun KeyboardService.editRecordingField(key: String) {
     playKeySound(key)
     if (!backspace.release(connection)) return
     // These are editor operations. Neither key ends a phrase or submits the field.
-    val changed = if (key == "↵") connection.commitText("\n", 1) else EditorOps.delete(connection)
+    val changed = if (key == "↵") connection.commitText("\n", 1) else EditorOps.delete(connection, editorInfo = currentInputEditorInfo)
     if (changed) {
         startManualEdit()
         dictationEditor.reset()

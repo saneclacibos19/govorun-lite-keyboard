@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 package ru.govorun.keyboard.editor
 
-/** Hold-only pace: one character per step, never accelerated. */
+import kotlin.math.pow
 internal object BackspaceCadence {
     const val START_DELAY = 400L
-    /** Quick, but steady. */
+    fun interval(deletedWords: Int, byWord: Boolean): Long =
+        if (byWord) (400 / ((deletedWords.coerceAtLeast(0) / 5.0).pow(1.5) + 1)).toLong() + 1
+        else STEADY_INTERVAL
+
     const val STEADY_INTERVAL = 50L
 }

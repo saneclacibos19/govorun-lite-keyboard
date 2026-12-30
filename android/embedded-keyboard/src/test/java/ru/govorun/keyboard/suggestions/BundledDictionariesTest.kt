@@ -57,8 +57,8 @@ class BundledDictionariesTest {
         val context = RussianWordContext(buffer("russian-suggestions.ruc"), lexicon)
         val conversation = RussianWordContext(buffer("russian-conversation.ruc"), lexicon, collectIncoming = false)
         val ranker = loadRussianCorrectionModel(lexicon, context, conversation,
-            { name -> buffer("russian-$name") },
-            { name -> File(assets, "russian-$name").inputStream() })
+            binary = { name -> buffer("russian-$name") },
+            open = { name -> File(assets, "russian-$name").inputStream() })
         assertEquals(lexicon.size, ranker.dictionary.size)
         assertTrue(ranker.threshold.isFinite())
     }

@@ -9,25 +9,31 @@ import java.io.InputStream
 /** The correction ranker and its optional feature tables all bind to the same typed vocabulary. */
 @JvmOverloads
 internal fun loadRussianCorrectionModel(dictionary: TypedLexicon, context: RussianWordContext,
-    conversation: RussianWordContext?, binary: (String) -> ByteBuffer, open: (String) -> InputStream,
-    literalForms: RussianLiteralForms? = null): RussianCorrectionRanker {
-    fun <T> optional(name: String, load: (ByteBuffer) -> T?): T? = try { load(binary(name)) }
+    conversation: RussianWordContext?, literalForms: RussianLiteralForms? = null,
+    prepositions: RussianPrepositionBoundaries? = null,
+    boundaryGrammar: RussianBoundaryGrammar? = null,
+    binary: (String) -> ByteBuffer,
+    open: (String) -> InputStream): RussianCorrectionRanker {
+    fun <T> optional(name: String, load: (InputStream) -> T?): T? = try { open(name).use(load) }
         catch (_: IOException) { null }
         catch (_: IllegalArgumentException) { null }
-    fun <T> optionalText(name: String, load: (InputStream) -> T?): T? = try { open(name).use(load) }
+    fun <T> optionalBinary(name: String, load: (ByteBuffer) -> T?): T? = try { load(binary(name)) }
         catch (_: IOException) { null }
         catch (_: IllegalArgumentException) { null }
     return RussianCorrectionRanker(dictionary, context, binary("correction.rur"), conversation,
-        optionalText("context-correction.scr") { it.readBytes() },
-        optional("standalone-correction.cws", dictionary::standaloneCorrection),
-        optionalText("missing-space.tsv", MissingSpaceLexicon::load),
-        optionalText("standalone-consensus.bin", StandaloneConsensusRescue::load),
-        optionalText("boundary-abstention.bin", BoundaryAbstention::load),
-        optionalText("short-context-fallback.bin") { ShortContextFallback.load(it, dictionary) },
-        optionalText("contextual-repeat.bin") { ContextualRepeatCorrection.load(it, dictionary) },
-        optionalText("literal-preservation.bin") { LiteralPreservation.load(it, dictionary) },
-        literalForms ?: optional("literal-forms.bin") { RussianLiteralForms(it, dictionary) },
-        optionalText("place-spellings.tsv", RussianPlaceSpellings::load))
+        optional("context-correction.scr") { it.readBytes() },
+        optionalBinary("standalone-correction.cws", dictionary::standaloneCorrection),
+        optional("missing-space.tsv", MissingSpaceLexicon::load),
+        optional("standalone-consensus.bin", StandaloneConsensusRescue::load),
+        optional("boundary-abstention.bin", BoundaryAbstention::load),
+        optional("short-context-fallback.bin") { ShortContextFallback.load(it, dictionary) },
+        optional("contextual-repeat.bin") { ContextualRepeatCorrection.load(it, dictionary) },
+        optional("literal-preservation.bin") { LiteralPreservation.load(it, dictionary) },
+        literalForms ?: optionalBinary("literal-forms.bin") { RussianLiteralForms(it, dictionary) },
+        optional("place-spellings.tsv", RussianPlaceSpellings::load),
+        prepositions ?: optional("preposition-pairs.tsv") { RussianPrepositionBoundaries(it, dictionary) },
+        boundaryGrammar ?: optional("boundary-grammar.bin") { RussianBoundaryGrammar(it.readBytes(), dictionary) },
+        optional("short-usage.bin") { RussianShortUsage(it.readBytes()) })
 }
 
 /** Immutable word evidence and observed editing rules in the frozen ranker asset. */

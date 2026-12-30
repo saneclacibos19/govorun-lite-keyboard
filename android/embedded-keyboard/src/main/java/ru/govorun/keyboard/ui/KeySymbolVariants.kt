@@ -44,11 +44,12 @@ internal fun KeyboardSurface.holdChoices(): List<IconChoice> {
 }
 
 internal fun KeyboardSurface.letterHoldDigits(prefs: SharedPreferences) =
-    !numberRow && prefs.getBoolean(KeyboardPreferences.LONG_PRESS_DIGITS, true)
+    !numberRow && visibleSymbolRow?.includesDigits != true && prefs.getBoolean(KeyboardPreferences.LONG_PRESS_DIGITS, true)
 
 internal fun KeyboardSurface.symbolVariants(key: KeyArea): SymbolVariants? {
     val prefs = Appearance.prefs(context)
     if (emoji || numeric || KeyboardPreferences.symbolHoldMs(prefs) == 0) return null
+    if (key.value.startsWith(LITERAL_KEY)) return visibleSymbolRow?.variants(key.value.substring(1), russian)
     if (page != KeyboardPage.LETTERS) return KeyboardSymbolAlternates.find(page, russian, key.value)
     if (key.value.singleOrNull()?.isDigit() == true) {
         return KeyboardSymbolAlternates.find(KeyboardPage.SYMBOLS, russian, key.value)
@@ -58,8 +59,7 @@ internal fun KeyboardSurface.symbolVariants(key: KeyArea): SymbolVariants? {
 
 internal fun KeyboardSurface.showSymbolAlternates(key: KeyArea): Boolean {
     val variants = symbolVariants(key) ?: return false
-    val letters = page == KeyboardPage.LETTERS
-    if (!symbolPopup.show(key, variants, letters, upper && letters)) return false
+    if (!symbolPopup.show(key, variants, upper && page == KeyboardPage.LETTERS && !key.value.startsWith(LITERAL_KEY))) return false
     held = true
     invalidate()
     overlayHost?.invalidate()

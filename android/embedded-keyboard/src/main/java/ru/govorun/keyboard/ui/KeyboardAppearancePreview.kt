@@ -30,7 +30,7 @@ internal fun KeyboardAppearancePreview(mode: String, color: String, borders: Boo
     val context = LocalContext.current
     val resolution = Appearance.resolveTheme(context, mode, color, dynamicRole)
     val palette = resolution.palette
-    val russian = Appearance.prefs(context).getString("language", "ru") != "en"
+    val previewLayout = Appearance.prefs(context).savedKeyboardLayout()
     val fontScale = LocalConfiguration.current.fontScale
     val dimensions = listOf(height, font, weight, fontScale)
     Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(bottom = ProductTokens.Spacing.Md)) {
@@ -39,7 +39,7 @@ internal fun KeyboardAppearancePreview(mode: String, color: String, borders: Boo
         AndroidView(
             factory = {
                 KeyboardSurface(it, action = {}, swipe = {}, cursor = {}, startDeleteRepeat = { null }).apply {
-                    this.russian = russian
+                    keyboardLayout = previewLayout
                     isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     setOnTouchListener { _, _ -> true }

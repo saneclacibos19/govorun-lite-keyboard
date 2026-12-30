@@ -6,6 +6,7 @@ import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.Composable
+import com.product.ui.ProductTextStyleItem
 
 /** Port implemented by the application that embeds this keyboard. */
 interface EmbeddedVoiceProvider {
@@ -18,16 +19,20 @@ interface EmbeddedVoiceProvider {
 
     fun createBird(context: Context): EmbeddedBird
     fun createKeyboardLayout(): EmbeddedKeyboardLayout
+    fun openKeyboardSetupIfNeeded(context: Context): Boolean
     fun openKeyboardPanelSettings(context: Context)
     fun openDictationControls(context: Context)
     fun openGovorun(context: Context)
     fun openKeyboardEditAccess(context: Context, subscription: Boolean)
     val keyboardControlsOnLeft: Boolean get() = false
+    val keyboardLinkCleaningEnabled: Boolean get() = false
+    suspend fun readKeyboardLinkCleaning(): Boolean? = keyboardLinkCleaningEnabled
+    suspend fun setKeyboardLinkCleaning(enabled: Boolean): Boolean = false
     fun compactKeyboardOnVolumeHold(): Boolean
     val keyboardEditMinimumCharacters: Int
     val keyboardEditMaximumCharacters: Int
     val keyboardSmartEditsAvailable: Boolean
-    val keyboardEditNetworkBlock: String? get() = null
+    fun keyboardEditNetworkNotice(context: Context): ProductTextStyleItem? = null
     val keyboardEditNeedsSubscription: Boolean get() = false
     fun keyboardEditStyles(): List<KeyboardEditStyle> = emptyList()
     val keyboardUsesOwnServer: Boolean get() = keyboardEditStyles().firstOrNull()?.selfHosted == true
@@ -38,6 +43,12 @@ interface EmbeddedVoiceProvider {
     fun keyboardStatusTypeface(context: Context): Typeface?
     @Composable
     fun KeyboardSettingsTheme(content: @Composable () -> Unit)
+
+    @Composable
+    fun keyboardBackupDestination(
+        owner: androidx.activity.ComponentActivity,
+        onChanged: () -> Unit,
+    ): com.product.ui.SettingsDestination
 }
 
 enum class DictationTermResult { ADDED, ALREADY_PRESENT, INVALID, FAILED }
@@ -48,6 +59,7 @@ interface KeyboardVoiceEditor {
     fun refreshKeyboardSettings()
     fun updateVoiceSpeech(active: Boolean)
     fun updateVoiceSpeechLevel(level: Float) {}
+    fun updateRecordingLevel(level: Float)
     fun showDictationNotice(message: String)
     fun isRecordingEditor(editor: Long): Boolean
     fun beginDictationEditSession()
@@ -86,6 +98,7 @@ interface EmbeddedVoice : AutoCloseable {
     val active: Boolean
     val capturing: Boolean
     val backgroundListening: Boolean get() = false
+    val bluetoothInput: Boolean get() = false
     fun setVisible(visible: Boolean)
     fun updateVolumeAvailability(available: Boolean)
     fun prepare(editor: Long)
@@ -103,7 +116,11 @@ interface EmbeddedVoice : AutoCloseable {
                 completed: (TextImprovementResult) -> Boolean): (() -> Unit)? = null
 }
 
-enum class TextImprovementStatus { OK, UNCHANGED, UNAVAILABLE, FAILED, TOO_SHORT, DISABLED_APP, TOO_LONG }
+// Sent over the keyboard service interface by ordinal. Append new values only.
+enum class TextImprovementStatus {
+    OK, UNCHANGED, UNAVAILABLE, FAILED, TOO_SHORT, DISABLED_APP, TOO_LONG,
+    OFFLINE, TIMEOUT, BUSY, INVALID_RESPONSE, NOT_READY, CONNECTION_FAILED, SERVICE_UNAVAILABLE,
+}
 data class KeyboardToolbarSnapshot(val styles: List<KeyboardEditStyle>, val birdOnLeft: Boolean,
                                    val selfHosted: Boolean = styles.firstOrNull()?.selfHosted == true)
 
@@ -174,9 +191,7 @@ object RecoveryText {
 class Dictation(
     context: KeyboardService,
     render: (String, Boolean) -> Unit,
-    deliver: (Long, String, DictationInsertionKind) -> Unit,
+    deliver: (Long, String, DictationInsertionKind) -> Boolean,
 ) : EmbeddedVoice by (context.applicationContext as EmbeddedVoiceProvider).createVoice(
-    context, context, render, { editor, text, kind ->
-        RecoveryText.didInsert(text) { deliver(editor, text, kind) }
-    },
+    context, context, render, deliver,
 )

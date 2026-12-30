@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** Built-in theme catalog: every entry resolves both modes and only gradients carry endpoints. */
 class ThemeCatalogTest {
-    private val gradientIds = setOf("iris", "lagoon", "dusk", "amethyst", "flame", "aurora")
+    private val gradientIds = setOf("iris", "lagoon", "dusk", "amethyst", "flame", "aurora", "opal", "malachite", "garnet")
     private val accentOnlyIds = setOf("coral", "turquoise")
 
     @Test

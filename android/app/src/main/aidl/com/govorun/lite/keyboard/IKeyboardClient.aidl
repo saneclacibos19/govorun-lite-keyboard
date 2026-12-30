@@ -12,4 +12,5 @@ oneway interface IKeyboardClient {
     void dictationHaptic(long request, int kind);
     void showNotice(long request, String message);
     void speechLevel(long request, float level);
+    void recordingLevel(long request, float level, boolean bluetoothInput);
 }

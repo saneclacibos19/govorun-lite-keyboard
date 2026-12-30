@@ -87,9 +87,9 @@ internal class StylizationCoordinator(
     }
 
     suspend fun reportClientOutcome(
-        outcomePass: String?, outcome: StylizationClientOutcome, latencyBucket: String,
+        outcomePass: String?, outcome: StylizationClientOutcome?, latencyBucket: String,
     ) {
-        if (outcomePass == null) return
+        if (outcomePass == null || outcome == null) return
         try {
             client.reportClientOutcome(outcomePass, outcome, latencyBucket)
         } catch (error: CancellationException) {

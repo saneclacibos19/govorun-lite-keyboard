@@ -4,6 +4,8 @@ package ru.govorun.keyboard.dictation
 import android.text.InputType
 import android.view.inputmethod.InputConnection
 import ru.govorun.keyboard.editor.clearSlate
+import ru.govorun.keyboard.editor.editorSelection
+import ru.govorun.keyboard.editor.keyboardEditMinimumForRoute
 import ru.govorun.keyboard.editor.learningAllowed
 import ru.govorun.keyboard.editor.refreshCase
 import ru.govorun.keyboard.editor.resetTextImprovement
@@ -15,22 +17,34 @@ import ru.govorun.keyboard.suggestions.schedulePersonalFlush
 import ru.govorun.keyboard.ui.refreshBar
 import ru.govorun.keyboard.ui.startManualEdit
 
-internal fun KeyboardService.onTranscript(editor: Long, text: String, kind: DictationInsertionKind) {
+internal fun KeyboardService.prepareDictationTarget(): DictationTarget? {
+    val previous = if (textImprovement.isInitialized()) textImprovement.value.deliveredTarget() else null
+    resetTextImprovement()
+    return captureEditor()?.let { DictationTarget(it, editorSelection(it.connection), previous, quickPaste.pendingInput) }
+}
+
+internal fun KeyboardService.onTranscript(editor: Long, text: String, kind: DictationInsertionKind): Boolean {
     if (dictated.isNotEmpty() && !dictated.last().isWhitespace() && !text.startsWith(' ')) dictated.append(' ')
     dictated.append(text)
-    val target = dictationTarget
-    if (target == null || target.field.epoch != editor || !ownsEditor(target.field) || !target.acceptsCaret()) {
-        if (target?.field?.epoch == editor) dictationTarget = null
-        pendingDictation = true
-        RecoveryText.keep(text)
-        refreshBar()
-        return
+    val target = dictationTarget?.takeIf { it.recordingEpoch == editor }
+    val inserted = RecoveryText.didInsert(text) {
+        if (target == null || !ownsEditor(target.field) || !target.acceptsCaret()) {
+            RecoveryText.keep(text)
+            refreshBar()
+        } else {
+            insertTranscript(target.field.connection, text, kind, target)
+        }
     }
-    insertTranscript(target.field.connection, text, kind, target)
+    // Keep a rejected fragment and the rest of this phrase together, in order.
+    if (!inserted) {
+        pendingDictation = true
+        if (dictationTarget === target) dictationTarget = null
+    }
+    return inserted
 }
 
 private fun KeyboardService.insertTranscript(ic: InputConnection, text: String, kind: DictationInsertionKind,
-                                            target: DictationTarget? = null) {
+                                            target: DictationTarget? = null, recovered: Boolean = false) {
     if (!visible || password || !backspace.release(ic)) {
         pendingDictation = true
         RecoveryText.keep(text)
@@ -44,18 +58,24 @@ private fun KeyboardService.insertTranscript(ic: InputConnection, text: String, 
     clearSlate()
     if (kind == DictationInsertionKind.FINAL) confirmKeptDictation(ic)
     val tracked = kind != DictationInsertionKind.UNTRACKED
+    val previous = target?.previousInsertion
     val inserted = dictationEditor.insert(ic, text, kind,
-        allowUndo = tracked && canDeleteDictation(),
+        allowUndo = (tracked || recovered) && canDeleteDictation(),
         learning = if (tracked && learningAllowed()) ::dictationLearningContext else null,
         processing = voice.phase == VoicePhase.PROCESSING)
     if (inserted == null) {
         pendingDictation = true
         RecoveryText.keep(text)
+    } else {
+        if (text.isNotBlank()) {
+            quickPaste.inputCommitted(if (target != null) target.pasteOffer else quickPaste.pendingInput)
+        }
+        target?.committed(inserted)
     }
-    else target?.committed(inserted)
     if (inserted != null && tracked) {
         if (!privateMode && isKeyboardToolTextField(currentInputEditorInfo)) {
-            textImprovement.value.confirmInsertion(inserted, append = kind != DictationInsertionKind.FINAL)
+            textImprovement.value.confirmInsertion(inserted, append = kind != DictationInsertionKind.FINAL,
+                previous = previous, minimum = if (previous != null) keyboardEditMinimumForRoute() else 1)
         }
         inputMeter.dictation(text)
     }
@@ -63,7 +83,7 @@ private fun KeyboardService.insertTranscript(ic: InputConnection, text: String, 
 }
 
 private fun KeyboardService.dictationLearningContext(): DictationEditor.LearningContext {
-    return DictationEditor.LearningContext(if (surface.russian) "ru" else "en",
+    return DictationEditor.LearningContext(surface.keyboardLayout.tag,
         PersonalDictionary.profile(this).continuations.generation())
 }
 
@@ -75,10 +95,20 @@ internal fun KeyboardService.canRestoreDictation() = dictationEditor.canRestore(
 internal fun KeyboardService.canSwipeWhileFinishing() =
     dictationEditor.canDeleteWhileFinishing(currentInputConnection) && canDeleteDictation()
 
+private fun KeyboardService.canSwipeToDelete() =
+    visible && !password && canDeleteDictation() && (!voice.active || canSwipeWhileFinishing())
+
+internal fun KeyboardService.previewDictationDeletion(select: Boolean): Boolean {
+    if (!select) {
+        dictationEditor.finishDeletion(currentInputConnection, commit = false)
+        return true
+    }
+    val ic = currentInputConnection ?: return false
+    return canSwipeToDelete() && backspace.release(ic) && dictationEditor.selectForDeletion(ic)
+}
+
 internal fun KeyboardService.deleteLastDictation() {
-    val ic = currentInputConnection ?: return
-    if (!visible || !canDeleteDictation() || (voice.active && !canSwipeWhileFinishing())) return
-    if (!dictationEditor.delete(ic) { backspace.release(ic) }) return
+    if (!dictationEditor.finishDeletion(currentInputConnection, commit = canSwipeToDelete())) return
     resetTextImprovement()
     revision++
     clearSlate()
@@ -134,7 +164,9 @@ internal fun KeyboardService.restoreDictation() {
         val text = RecoveryText.text
         RecoveryText.clear()
         status = "Готово"
-        insertTranscript(ic, text, DictationInsertionKind.UNTRACKED)
+        RecoveryText.didInsert(text) {
+            insertTranscript(ic, text, DictationInsertionKind.UNTRACKED, recovered = true)
+        }
         return
     }
     val ic = currentInputConnection ?: return

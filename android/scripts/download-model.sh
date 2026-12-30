@@ -12,10 +12,7 @@ FALLBACK_APK_URL="${GOVORUN_MODEL_APK_URL:-https://github.com/amidexe/govorun-li
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST_DIR="${SCRIPT_DIR}/../app/src/main/assets/models/gigaam-v4"
 STOCK_DECODER_SHA="db691eda65d762e8aeab25b58ccbc6d23d535ff584823b25b8de59d4441df26c"
-DECODER_SHA="$STOCK_DECODER_SHA"
-if [[ "${1:-}" == --desktop ]]; then
-  DECODER_SHA="e92cd311b5a941d2f2e7cc1864548faa8318dc4d87613c262cedb5094afaad4b"
-fi
+DECODER_SHA="e92cd311b5a941d2f2e7cc1864548faa8318dc4d87613c262cedb5094afaad4b"
 
 mkdir -p "${DEST_DIR}"
 
@@ -104,7 +101,7 @@ for entry in "${FILES[@]}"; do
       fetch_file "$filename" "$temporary"
     fi
   fi
-  if [[ "$filename" == decoder.onnx && "$expected" != "$STOCK_DECODER_SHA" ]] && check_hash "$temporary" "$STOCK_DECODER_SHA"; then
+  if [[ "$filename" == decoder.onnx ]] && check_hash "$temporary" "$STOCK_DECODER_SHA"; then
     patch_decoder "$temporary"
   fi
 

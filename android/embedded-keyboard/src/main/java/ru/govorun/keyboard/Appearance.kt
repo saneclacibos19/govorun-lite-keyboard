@@ -19,7 +19,9 @@ import ru.govorun.keyboard.ui.languageKeyLabel
 const val USER_THEME_PREFIX = "user:"
 
 data class Palette(val background: Int, val key: Int, val special: Int, val text: Int, val accent: Int,
-    val onAccent: Int = Color.rgb(0,44,70), val muted: Int = Color.GRAY, val pressed: Int = accent)
+    val onAccent: Int = Color.rgb(0,44,70), val muted: Int = Color.GRAY, val pressed: Int = accent,
+    val coloredContrast: Boolean = false, val accentEnter: Boolean = true,
+    val neutralOverlays: Boolean = coloredContrast, val recordingHazeColor: Int? = null)
 
 /** One keyboard everywhere, or a layout that adapts to the field (search, link, ordinary text). */
 const val ADAPTIVE_KEYBOARD = "keyboard_adaptive"
@@ -65,7 +67,8 @@ enum class DynamicColorRole(val key: String, val label: String, val family: Int)
 }
 
 object Appearance {
-    fun prefs(c: Context) = c.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    internal const val FILE = "appearance"
+    fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** True while the keyboard may change its layout per field; off keeps the ordinary one everywhere. */
     fun adaptiveKeyboard(c: Context): Boolean = prefs(c).getBoolean(ADAPTIVE_KEYBOARD, true)

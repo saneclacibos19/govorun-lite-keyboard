@@ -1,7 +1,5 @@
 package com.govorun.lite.keyboard
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -10,11 +8,11 @@ import com.govorun.lite.R
 import com.govorun.lite.BuildConfig
 import com.govorun.lite.account.GovorunAccountRepository
 import com.govorun.lite.account.officialStylizationActive
+import com.govorun.lite.diagnostics.LifecycleDiagnosticReason
 import com.govorun.lite.model.GigaAmModel
 import com.govorun.lite.model.stylization.StylizationInputMode
 import com.govorun.lite.model.stylization.StylizationFallbackReason
 import com.govorun.lite.service.BackgroundDictationService
-import com.govorun.lite.service.InputFieldFilter
 import com.govorun.lite.service.LastDictation
 import com.govorun.lite.service.RecordingLimitController
 import com.govorun.lite.service.RecordingSpeechGrace
@@ -24,6 +22,7 @@ import com.govorun.lite.service.shouldKeepDictationScreenOn
 import com.govorun.lite.stats.AndroidStatsRecorder
 import com.govorun.lite.stats.StatsStore
 import com.govorun.lite.stylization.DiagnosticAttempt
+import com.govorun.lite.stylization.LocalDiagnosticJournal
 import com.govorun.lite.stylization.PreparedStylesConnection
 import com.govorun.lite.stylization.StylizationStylePreferences
 import com.govorun.lite.stylization.ManualTextStyles
@@ -41,7 +40,7 @@ import com.govorun.lite.transcriber.VadRecorder
 import com.govorun.lite.util.Prefs
 import com.govorun.lite.util.RecordingModePrefs
 import com.govorun.lite.util.VoiceMarkerPrefs
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -49,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +68,7 @@ internal class KeyboardDictationSession(
     private val insert: suspend (Long, String, DictationInsertionKind, String?) -> Boolean,
     private val speech: (Boolean) -> Unit = {},
     private val speechLevel: (Float) -> Unit = {},
+    private val level: (Float, Boolean) -> Unit,
     private val haptic: (KeyboardDictationHaptic) -> Unit,
     private val notice: (String) -> Unit,
 ) {
@@ -93,8 +94,8 @@ internal class KeyboardDictationSession(
     private val capturing get() = phase == VoicePhase.LISTENING
 
     fun prepare(editor: Long, target: EditorInfo) {
-        if (active || preparedEditor != null || cancelledRecording.get() != null) return
-        if (unavailable(target) != null) return
+        if (active || preparedEditor != null || cancelledKeyboardRecording.get() != null) return
+        if (keyboardDictationUnavailable(context, target) != null) return
         preparedEditor = editor
         pending.prepare()
     }
@@ -111,7 +112,7 @@ internal class KeyboardDictationSession(
             return
         }
         val reader = keyboardRecordedAudio
-        val failure = unavailable(target)
+        val failure = keyboardDictationUnavailable(context, target)
         if (failure != null || (source != null && (!BuildConfig.DEBUG || reader == null))) {
             source?.close()
             discardPreparation()
@@ -150,7 +151,7 @@ internal class KeyboardDictationSession(
         val startup = scope.launch(start = CoroutineStart.LAZY) {
             // Cancellation stops the microphone immediately, but the old worker still owns the engine
             // until its cleanup finishes. A new tap can arrive during that interval.
-            cancelledRecording.get()?.join()
+            cancelledKeyboardRecording.get()?.join()
             if (current === session) startMicrophone(session)
         }
         session.startup = startup
@@ -162,6 +163,8 @@ internal class KeyboardDictationSession(
         discardPreparation()
         val recorder = VadRecorder(context)
         var modelPreparationFailed = false
+        val recognitionFailed = AtomicBoolean(false)
+        val silentCapture = AtomicBoolean(false)
         recorder.start(
             scope = scope,
             preparedCapture = prepared,
@@ -182,14 +185,29 @@ internal class KeyboardDictationSession(
                 }
             },
             minSilenceSeconds = Prefs.getPauseLengthSeconds(context, atEnd = true),
+            onSilentCapture = { silentCapture.set(true) },
             onSegment = { text -> if (current === session) accept(session, text) },
             onDone = { hadText ->
                 if (current === session) {
-                    if (modelPreparationFailed) {
-                        haptic(KeyboardDictationHaptic.REJECT)
-                        finish(session, VoicePhase.ERROR, "Не удалось подготовить распознавание")
-                    } else if (phase == VoicePhase.CONNECTING && !hadText) microphoneFailed(session)
-                    else session.processing = scope.launch { complete(session, hadText) }
+                    when {
+                        modelPreparationFailed -> {
+                            LocalDiagnosticJournal.record(context, LifecycleDiagnosticReason.KEYBOARD_RECOGNITION_FAILED)
+                            haptic(KeyboardDictationHaptic.REJECT)
+                            finish(session, VoicePhase.ERROR, "Не удалось подготовить распознавание")
+                        }
+                        phase == VoicePhase.CONNECTING && !hadText -> microphoneFailed(session, recognitionFailed.get())
+                        else -> {
+                            if (!hadText) {
+                                val reason = when {
+                                    recognitionFailed.get() -> LifecycleDiagnosticReason.KEYBOARD_RECOGNITION_FAILED
+                                    silentCapture.get() -> LifecycleDiagnosticReason.KEYBOARD_NO_AUDIO
+                                    else -> LifecycleDiagnosticReason.KEYBOARD_NO_TEXT
+                                }
+                                LocalDiagnosticJournal.record(context, reason)
+                            }
+                            session.processing = scope.launch { complete(session, hadText) }
+                        }
+                    }
                 }
             },
             onSpeechMillis = stats::addSpeechMillis,
@@ -200,6 +218,7 @@ internal class KeyboardDictationSession(
                 { level -> if (current === session && capturing) speechLevel(level) }
             } else null,
             onRecognitionMetric = { speech, elapsed, success ->
+                if (!success) recognitionFailed.set(true)
                 if (session.streaming && success) session.streamingRecognitionMillis += elapsed
                 session.timing?.recognized()
                 stats.recordRecognitionPerformance(speech, elapsed, success)
@@ -209,6 +228,7 @@ internal class KeyboardDictationSession(
                 session.timing?.release()
                 session.timing?.audio(millis)
             },
+            measureInputLevel = true,
         )
         if (!recorder.isActive) {
             microphoneFailed(session)
@@ -231,8 +251,11 @@ internal class KeyboardDictationSession(
         }
     }
 
-    private fun microphoneFailed(session: KeyboardDictationCapture) {
-        trackCancelledRecording(session.recorder?.cancel())
+    private fun microphoneFailed(session: KeyboardDictationCapture, recognitionFailed: Boolean = false) {
+        val reason = if (recognitionFailed) LifecycleDiagnosticReason.KEYBOARD_RECOGNITION_FAILED
+        else LifecycleDiagnosticReason.KEYBOARD_RECORDING_START_FAILED
+        LocalDiagnosticJournal.record(context, reason)
+        trackCancelledKeyboardRecording(session.recorder?.cancel())
         haptic(KeyboardDictationHaptic.REJECT)
         finish(session, VoicePhase.ERROR, context.getString(R.string.notice_recording_start_failed))
     }
@@ -240,6 +263,14 @@ internal class KeyboardDictationSession(
     private fun signalRecordingStarted(session: KeyboardDictationCapture) {
         haptic(KeyboardDictationHaptic.START)
         show(VoicePhase.LISTENING, "Слушаю…")
+        val recorder = session.recorder
+        if (recorder != null) session.meter = scope.launch {
+            val meter = KeyboardRecordingMeter(level)
+            while (current === session && capturing) {
+                meter.sample(recorder.inputLevel, recorder.bluetoothInput)
+                delay(48)
+            }
+        }
         val official = !session.transcript.plain && officialStylizationActive(context)
         if (!session.streaming && !session.transcript.plain) {
             session.transcript.connection = PreparedStylesConnection(scope)
@@ -290,7 +321,7 @@ internal class KeyboardDictationSession(
         discardPreparation()
         val session = current ?: return
         finish(session, VoicePhase.READY, "Отменено")
-        trackCancelledRecording(session.recorder?.cancel())
+        trackCancelledKeyboardRecording(session.recorder?.cancel())
         session.processing?.cancel()
         session.streamingDelivery?.cancel()
     }
@@ -299,14 +330,6 @@ internal class KeyboardDictationSession(
         cancel()
         BackgroundDictationService.stop(context)
         scope.cancel()
-    }
-
-    private fun unavailable(target: EditorInfo?): String? = when {
-        target?.packageName.isNullOrEmpty() || InputFieldFilter.isPasswordField(target) ->
-            "Голос недоступен для этого поля"
-        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
-            "Разрешите микрофон в настройках Говоруна"
-        else -> null
     }
 
     private fun accept(session: KeyboardDictationCapture, text: String) {
@@ -443,6 +466,7 @@ internal class KeyboardDictationSession(
         if (current !== session) return
         current = null
         session.startup?.cancel()
+        session.meter?.cancel()
         limit.cancel()
         session.transcript.discard()
         BackgroundDictationService.stop(context)
@@ -464,18 +488,5 @@ internal class KeyboardDictationSession(
             speechActive = speechActive,
         )
         render(phase, status, keep, current?.canChangeStyle == true, stylingNotApplied)
-    }
-
-    private companion object {
-        const val MICROPHONE_READY_TIMEOUT_MS = 15_000L
-        // Rebinding the IME creates a new session while the previous recorder may
-        // still own the process-wide recognition engine during cancellation.
-        val cancelledRecording = AtomicReference<Job?>()
-
-        fun trackCancelledRecording(job: Job?) {
-            if (job == null || job.isCompleted) return
-            cancelledRecording.set(job)
-            job.invokeOnCompletion { cancelledRecording.compareAndSet(job, null) }
-        }
     }
 }

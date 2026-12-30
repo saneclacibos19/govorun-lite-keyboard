@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
 import ru.govorun.keyboard.Appearance
 import ru.govorun.keyboard.EmbeddedVoiceProvider
 import ru.govorun.keyboard.KeyboardIcons
+import ru.govorun.keyboard.Palette
 import ru.govorun.keyboard.KeyboardTypography
 
 internal class KeyboardToolViews(val context: Context) {
@@ -24,6 +25,9 @@ internal class KeyboardToolViews(val context: Context) {
     private val host = context.applicationContext as EmbeddedVoiceProvider
     val typeface get() = host.keyboardStatusTypeface(context) ?: KeyboardTypography.typeface(context)
     val palette get() = Appearance.palette(context)
+    private var lastOverlay: KeyboardOverlayStyle? = null
+    fun overlay(p: Palette = palette): KeyboardOverlayStyle =
+        lastOverlay?.takeIf { it.palette == p } ?: KeyboardOverlayStyle(p).also { lastOverlay = it }
     val touch get() = px(ProductTokens.Size.TouchTarget)
     val inset get() = px(ProductTokens.Spacing.Section)
     val gap get() = px(ProductTokens.Spacing.Lg)

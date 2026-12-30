@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,10 +87,13 @@ internal val solidThemes = listOf(KeyboardStarterTheme.GRAPHITE, KeyboardStarter
     KeyboardStarterTheme.OCEAN, KeyboardStarterTheme.CHERRY, KeyboardStarterTheme.LAVENDER,
     KeyboardStarterTheme.SUNSET, KeyboardStarterTheme.HONEY, KeyboardStarterTheme.CORAL,
     KeyboardStarterTheme.TURQUOISE).map { it.id }
+internal val contrastThemes = listOf(KeyboardStarterTheme.CONTRAST, KeyboardStarterTheme.CONTRAST_BLUE,
+    KeyboardStarterTheme.CONTRAST_BURGUNDY).map { it.id }
 internal val gradientThemes = listOf(KeyboardStarterTheme.IRIS.id, KeyboardStarterTheme.LAGOON.id,
     KeyboardStarterTheme.DUSK.id, KeyboardStarterTheme.AMETHYST.id, KeyboardStarterTheme.FLAME.id,
-    KeyboardStarterTheme.AURORA.id)
-private val otherThemes = mapOf("porcelain" to "Фарфор", "rose" to "Розовый", "green" to "Зелёный",
+    KeyboardStarterTheme.AURORA.id, KeyboardStarterTheme.OPAL.id, KeyboardStarterTheme.MALACHITE.id,
+    KeyboardStarterTheme.GARNET.id)
+internal val otherThemes = mapOf("porcelain" to "Фарфор", "rose" to "Розовый", "green" to "Зелёный",
     "blue" to "Синий", "plum" to "Сливовый")
 /** Font providers report a font either as font/ttf or as a plain binary file. */
 private val FONT_TYPES = arrayOf("font/ttf", "font/otf", "application/octet-stream")
@@ -304,6 +309,10 @@ internal fun KeyboardThemePicker(
             },
             dismissButton = { TextButton(onClick = { deletingTheme = null }) { Text("Отмена") } },
         )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Lg)) {
+        ThemeHeading("Контрастные")
+        ThemeTiles(contrastThemes, mode, selectedTheme, dynamicRole, open)
     }
     previewTheme?.let { theme ->
         fun forkTheme() {
@@ -814,12 +823,28 @@ private fun KeyboardThemePreview(id: String, mode: String, contours: Boolean, ra
     theme: UserTheme? = null, editing: Boolean = false,
     onTarget: ((Set<KeyGroup>, String?) -> Unit)? = null) {
     val context = LocalContext.current
-    val resolution = Appearance.resolveTheme(context, mode, id, dynamicRole, theme)
+    val systemDark = isSystemInDarkTheme()
+    val dark = mode == "dark" || mode != "light" && systemDark
+    val alternateMode = if (dark) "light" else "dark"
+    var comparing by remember(id, mode, dark) { mutableStateOf(false) }
+    val shownDark = dark != comparing
+    val resolution = Appearance.resolveTheme(context, if (comparing) alternateMode else mode, id, dynamicRole, theme)
     val palette = resolution.palette
     val accent = recordingAccent(theme?.overrides, palette)
-    val russian = Appearance.prefs(context).getString("language", "ru") != "en"
-    val description = if (russian) "Предпросмотр русской раскладки" else "Предпросмотр английской раскладки"
+    val previewLayout = Appearance.prefs(context).savedKeyboardLayout()
+    val description = if (previewLayout.russian) "Предпросмотр русской раскладки" else "Предпросмотр английской раскладки"
     val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ProductTokens.Spacing.Sm),
+        verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            onClick = { comparing = !comparing },
+            modifier = Modifier.semantics {
+                stateDescription = if (shownDark) "Ночной предпросмотр" else "Дневной предпросмотр"
+            },
+        ) {
+            Text(if (shownDark) "Показать день" else "Показать ночь")
+        }
+    }
     Column(Modifier.fillMaxWidth().clip(shape).background(themeBrush(resolution))
         .semantics { contentDescription = description }) {
         ThemeRecordingPreview(resolution, accent, contours, birdOnLeft, effect)
@@ -828,7 +853,7 @@ private fun KeyboardThemePreview(id: String, mode: String, contours: Boolean, ra
                 KeyboardSurface(it, action = {}, swipe = {}, cursor = {}, startDeleteRepeat = { null }).apply {
                     isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    this.russian = russian
+                    keyboardLayout = previewLayout
                     // The preview's own palette from the first frame, not the active theme's gray.
                     setThemePreview(palette, contours, radius, theme)
                     this.onEditTarget = onTarget
@@ -894,7 +919,7 @@ private fun ThemeRecordingPreview(resolution: ResolvedTheme, accent: Int, contou
                 bird.render(phase, palette.muted, backdrop, accent.takeIf { effect != RecordingEffect.OFF })
             },
         )
-        Icon(painterResource(R.drawable.ic_keyboard_tools), null,
+        Icon(painterResource(if (lightAlpha.value > 0f) R.drawable.ic_dictation_cancel else R.drawable.ic_keyboard_commands), null,
             Modifier.align(if (birdOnLeft) Alignment.CenterEnd else Alignment.CenterStart)
                 .padding(horizontal = 16.dp).size(20.dp),
             tint = Color(palette.muted))

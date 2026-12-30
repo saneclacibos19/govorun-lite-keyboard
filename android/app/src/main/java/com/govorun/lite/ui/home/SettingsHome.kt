@@ -75,7 +75,7 @@ internal fun SettingsHome(
     LaunchedEffect(networkRequest) {
         if (networkRequest > handledNetworkRequest) {
             handledNetworkRequest = networkRequest
-            onEvent(HomeEvent.OpenNetwork)
+            onEvent(HomeEvent.OpenNetwork())
         }
     }
     if (statisticsOpen) {
@@ -226,7 +226,11 @@ private fun HomeSettingsSections(state: HomeUiState, onEvent: (HomeEvent) -> Uni
                 SettingsLinkRow(icon, SettingsPage.IMPROVEMENT.title, summary = summary, onClick = openImprovement)
             }
             1 -> SettingsLinkRow(PhosphorIcons.Regular.Microphone, "Диктовка",
-                summary = if (state.volumeKeyUnavailable) "Удержание кнопки громкости недоступно" else null,
+                summary = when {
+                    state.microphoneDeferred -> "Микрофон можно включить на клавиатуре"
+                    state.volumeKeyUnavailable -> "Удержание кнопки громкости недоступно"
+                    else -> null
+                },
                 onClick = { onEvent(HomeEvent.OpenSection(SettingsPage.DICTATION)) })
             2 -> if (state.dictationSurface == DictationSurface.KEYBOARD) {
                 SettingsLinkRow(PhosphorIcons.Regular.Keyboard, "Клавиатура", onClick = { onEvent(HomeEvent.OpenKeyboard) })

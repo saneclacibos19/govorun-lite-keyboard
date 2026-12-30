@@ -89,7 +89,7 @@ internal fun smoothVoiceLevel(previous: Float, target: Float, elapsedMs: Long): 
 
 /** Separate the toolbar from the key area with a tone from the keyboard palette. */
 internal fun keyboardToolbarTint(palette: Palette, contours: Boolean): Int =
-    if (contours) Color.TRANSPARENT else ColorUtils.setAlphaComponent(palette.text, 24)
+    if (contours || palette.background == Color.BLACK) Color.TRANSPARENT else ColorUtils.setAlphaComponent(palette.text, 24)
 
 internal fun keyboardRecordingSurface(start: Int, end: Int?, foreground: Int, tint: Int): Int {
     val first = ColorUtils.compositeColors(tint, start)

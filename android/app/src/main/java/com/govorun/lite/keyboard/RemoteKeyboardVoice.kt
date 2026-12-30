@@ -100,6 +100,8 @@ internal class RemoteKeyboardVoice(
     override val active get() = request != 0L
     override val capturing get() = phase == VoicePhase.LISTENING
     override val backgroundListening get() = dictationSettings?.backgroundListening == true
+    override var bluetoothInput = false
+        private set
 
     private val startTimeout = Runnable {
         if (phase == VoicePhase.CONNECTING) abort("Не удалось запустить диктовку")
@@ -164,6 +166,12 @@ internal class RemoteKeyboardVoice(
 
             override fun speechLevel(id: Long, level: Float) = received {
                 if (id == request && capturing) voiceEditor.updateVoiceSpeechLevel(level)
+            }
+
+            override fun recordingLevel(id: Long, level: Float, bluetoothInput: Boolean) = received {
+                if (id != request || !capturing) return@received
+                this@RemoteKeyboardVoice.bluetoothInput = bluetoothInput
+                voiceEditor.updateRecordingLevel(level)
             }
 
             override fun dictationHaptic(id: Long, kind: Int) = received {
@@ -253,6 +261,20 @@ internal class RemoteKeyboardVoice(
         if (info == null || failure != null) {
             if (failure != null && !info?.packageName.isNullOrEmpty() &&
                 !InputFieldFilter.isPasswordField(info) && !hasMicrophonePermission()) {
+                // Only an explicit tap may take the user to the permission dialog.
+                if (trigger == DictationTrigger.TAP && fixture == null && ime.isInputViewShown) {
+                    val intent = Intent(ime, com.govorun.lite.ui.KeyboardMicrophoneActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        discardPreparation()
+                        ime.startActivity(intent)
+                        return
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        // Fall back to the existing notice on restricted devices.
+                    } catch (_: SecurityException) {
+                        // Managed profiles can disallow launching activities from the IME.
+                    }
+                }
                 voiceEditor.showDictationNotice(failure)
             }
             discardPreparation()
@@ -381,7 +403,7 @@ internal class RemoteKeyboardVoice(
         preparation = null
         improvement?.also {
             improvement = null
-            it.complete(TextImprovementResult(TextImprovementStatus.FAILED))
+            it.complete(TextImprovementResult(TextImprovementStatus.NOT_READY))
         }
         if (active) {
             clearRequest()
@@ -416,6 +438,7 @@ internal class RemoteKeyboardVoice(
     private fun show(next: VoicePhase, status: String, awake: Boolean = false, styleCapabilityChanged: Boolean = false) {
         val changed = phase != next || message != status || keepScreenOn != awake || styleCapabilityChanged
         phase = next
+        if (!capturing) bluetoothInput = false
         if (changed) {
             message = status
             keepScreenOn = awake
